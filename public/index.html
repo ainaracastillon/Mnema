@@ -670,9 +670,9 @@ body.docopen{overflow:hidden}
 .side-group .side-nav{gap:2px}
 .side-group .tab{padding:9px 12px;min-height:42px}
 @media (max-width:899px){
-  .bnav{grid-template-columns:minmax(0,1.05fr) 1px minmax(0,5fr)!important;align-items:stretch}
+  .bnav{grid-template-columns:minmax(0,1.05fr) 1px minmax(0,6fr)!important;align-items:stretch}
   .bnav-sep{background:var(--line);margin:8px 2px}
-  .bnav-subj{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;background:var(--surface-2);border-radius:14px;padding:2px}
+  .bnav-subj{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;background:var(--surface-2);border-radius:14px;padding:2px}
 }
 .tfiles .tpdf{background:var(--spark);font-size:15px;box-shadow:none}
 .block.over{outline:2px dashed var(--spark);outline-offset:4px}
@@ -686,6 +686,7 @@ body.docopen{overflow:hidden}
 @media (max-width:560px){.asg{grid-template-columns:1fr}}
 .tfrom{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 20px 8px 58px;font-size:14px;color:var(--ink-2)}
 @media (max-width:560px){.tfrom{margin-left:16px;margin-right:16px}}
+@media (max-width:380px){.bnav .tab{font-size:9.5px;letter-spacing:-.1px}.bnav .tab span{white-space:nowrap}}
 </style>
 
 <div class="shell">
@@ -697,6 +698,7 @@ body.docopen{overflow:hidden}
   <section class="side-group" aria-label="Asignatura elegida">
     <div class="side-subj"><label for="subjSel" class="side-lbl">Asignatura elegida</label><select id="subjSel" class="subj-sel"></select></div>
     <nav class="side-nav" aria-label="Secciones de la asignatura">
+      <button class="tab" data-tab="contenido" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 12h5"/></svg><span>Contenido</span></button>
       <button class="tab" data-tab="hoy" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span>Hoy</span></button>
       <button class="tab" data-tab="tarjetas" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="13" height="13" rx="2"/><path d="M8 4h11a2 2 0 0 1 2 2v11"/></svg><span>Tarjetas</span></button>
       <button class="tab" data-tab="tests" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg><span>Tests</span></button>
@@ -727,6 +729,7 @@ body.docopen{overflow:hidden}
   <button class="tab" data-tab="temario" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Asignaturas</span></button>
   <span class="bnav-sep" aria-hidden="true"></span>
   <div class="bnav-subj" role="group" aria-label="De la asignatura elegida">
+    <button class="tab" data-tab="contenido" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 12h5"/></svg><span>Contenido</span></button>
     <button class="tab" data-tab="hoy" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span>Hoy</span></button>
     <button class="tab" data-tab="tarjetas" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="13" height="13" rx="2"/><path d="M8 4h11a2 2 0 0 1 2 2v11"/></svg><span>Tarjetas</span></button>
     <button class="tab" data-tab="tests" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg><span>Tests</span></button>
@@ -1161,7 +1164,7 @@ function renderMain(){
   const opts=(list.length?list.map(x=>'<option value="'+esc(x.id)+'"'+(s&&x.id===s.id?' selected':'')+'>'+(x.example?'Ejemplo · ':'')+esc(x.name)+'</option>').join(''):'<option value="">Sin asignaturas</option>')+'<option value="__new">＋ Nueva asignatura…</option>';
   ['#subjSel','#subjSel2'].forEach(id=>{const el=$(id);if(el)el.innerHTML=opts});
   if(V.tab==='admin'&&!(V.me&&V.me.isAdmin&&window.mnemaAdmin))V.tab='hoy';
-  document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-current',t.dataset.tab===V.tab?'page':'false'));
+  const onContent=V.tab==='temario'&&V.subjView==='detail';document.querySelectorAll('.tab').forEach(t=>{const k=t.dataset.tab;const on=k==='contenido'?onContent:k==='temario'?(V.tab==='temario'&&!onContent):k===V.tab;t.setAttribute('aria-current',on?'page':'false')});
   document.querySelectorAll('.admin-link').forEach(b=>{b.hidden=!(V.me&&V.me.isAdmin&&window.mnemaAdmin)});
   renderAvatarBtn();
   if(V.tab==='cuenta'){main.innerHTML='<div class="stack page">'+pageHead(s)+renderCuenta(s)+'</div>';return}
@@ -3130,7 +3133,7 @@ Object.assign(ACT,{
 });
 
 document.addEventListener('click',e=>{
-  const tab=e.target.closest('.tab');if(tab){V.tab=tab.dataset.tab;if(V.tab==='temario')V.subjView='list';render();window.scrollTo(0,0);return}
+  const tab=e.target.closest('.tab');if(tab){if(tab.dataset.tab==='contenido'){const c0=cur();if(c0){V.subjTab='temario';openSubject(c0.id)}else{V.tab='temario';V.subjView='list';render()}window.scrollTo(0,0);return}V.tab=tab.dataset.tab;if(V.tab==='temario')V.subjView='list';render();window.scrollTo(0,0);return}
   const mk=e.target.closest('#reader mark');
   if(mk){const sel=window.getSelection();if(!sel||sel.isCollapsed){const m=curMat();const h=m&&(m.hl||[]).find(x=>x.id===mk.dataset.h);if(h){hlModal(m,h);return}}}
   const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
