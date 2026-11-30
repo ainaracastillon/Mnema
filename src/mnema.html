@@ -798,7 +798,7 @@ const EX_MATERIAL=EX_MATS[0];
 
 /* ---------- estado ---------- */
 const S={subjects:{},materials:{},images:{},meta:{streak:{count:0,last:null},log:{},pomos:{},activeId:null,hideExample:false}};
-const V={tab:'hoy',openTopic:null,status:null,review:null,cardView:'repaso',test:null,testCfg:{n:10,types:{test:true,vf:true,corta:true,desarrollo:false},mode:'practica',min:15},chats:{},tutorMode:'explica',pomo:{mode:'foco',left:1500,total:1500,running:false,t:null},busy:{}};
+const V={tab:'hoy',openTopic:null,status:null,review:null,cardView:'repaso',test:null,testCfg:{n:10,types:{test:true,vf:true,corta:true,desarrollo:false},mode:'practica',min:15,dif:'media'},chats:{},tutorMode:'explica',pomo:{mode:'foco',left:1500,total:1500,running:false,t:null},busy:{}};
 
 function allSubjects(){
   const arr=Object.values(S.subjects).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
@@ -1853,6 +1853,7 @@ function renderTests(s){
   if(T&&T.done)return renderResults(s,T);
   if(T&&T.qs.length)return renderQuestion(s,T);
   const c=V.testCfg;
+  if(!c._difInit){c._difInit=1;const pd=S.meta&&S.meta.prefs&&S.meta.prefs.testDif;if(pd&&DIF_HELP[pd])c.dif=pd}
   const missed=missedConcepts(s);
   const types=[['test','Tipo test'],['vf','Verdadero / falso'],['corta','Respuesta corta'],['desarrollo','Desarrollo']];
   if(!s.topics.length)return '<div class="stack">'+exampleBanner(s)+'<div class="panel empty"><h2 class="sec">Primero, tu temario</h2><p class="muted">Sube y analiza tu temario para que Mnema pueda hacerte tests de cada tema.</p><button class="btn" type="button" data-act="go" data-tab="temario">Ir a la asignatura</button></div></div>';
@@ -1860,11 +1861,15 @@ function renderTests(s){
   '<div class="panel stack"><h2 class="sec">Nuevo test</h2>'+
   scopePicker(s,'De qué temas salen las preguntas')+'<label class="lbl" for="tN" style="max-width:220px">Número de preguntas<select id="tN">'+[5,10,15,20,30].map(n=>'<option'+(c.n===n?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'+
   '<div class="stack" style="gap:6px"><span class="lbl">Tipos de pregunta</span><div class="checks">'+types.map(([k,l])=>'<label class="check" for="ty_'+k+'"><input type="checkbox" id="ty_'+k+'" data-ty="'+k+'"'+(c.types[k]?' checked':'')+'>'+l+'</label>').join('')+'</div></div>'+
+  '<div class="stack" style="gap:6px"><span class="lbl" id="difLbl">Dificultad</span><div class="seg" role="group" aria-labelledby="difLbl">'+DIFS.map(([k,l])=>'<button type="button" data-act="testDif" data-d="'+k+'" aria-pressed="'+((c.dif||'media')===k)+'">'+l+'</button>').join('')+'</div><p class="faint" style="margin:0;font-size:13.5px">'+DIF_HELP[c.dif||'media']+'</p></div>'+
   '<div class="row"><div class="seg" role="group" aria-label="Modo"><button type="button" data-act="testMode" data-m="practica" aria-pressed="'+(c.mode==='practica')+'">Práctica</button><button type="button" data-act="testMode" data-m="simulacro" aria-pressed="'+(c.mode==='simulacro')+'">Simulacro cronometrado</button></div>'+(c.mode==='simulacro'?'<label class="row" for="tMin" style="gap:6px"><input type="number" id="tMin" min="3" max="180" value="'+c.min+'" style="width:84px"> minutos</label>':'')+'</div>'+
   '<p class="faint" style="margin:0;font-size:13.5px">'+(c.mode==='practica'?'Ves la corrección y la explicación después de cada pregunta.':'Como en el examen real: sin ayudas, con reloj, y la nota al final.')+'</p>'+
   '<div class="row"><button class="btn" type="button" data-act="startTest">Empezar test</button>'+(missed.length?'<button class="btn soft" type="button" data-act="startMissed">Repasar mis fallos ('+missed.length+')</button>':'')+'</div></div>'+
   historyHtml(s)+'</div>';
 }
+const DIFS=[['facil','Fácil'],['media','Media'],['dificil','Difícil'],['mixta','Mixta']];
+const DIF_HELP={facil:'Preguntas directas sobre definiciones y datos clave, con opciones fáciles de distinguir.',media:'Comprender y relacionar conceptos, con opciones parecidas entre sí.',dificil:'Casos prácticos, matices, excepciones y comparaciones, con trampas como en un examen exigente.',mixta:'Un poco de todo: preguntas fáciles, medias y difíciles mezcladas.'};
+const DIF_PROMPT={facil:'NIVEL FÁCIL: preguntas directas sobre definiciones, datos, autores y conceptos clave tal como aparecen en el temario. En tipo test, los distractores se distinguen con claridad de la respuesta correcta. Las de verdadero/falso cambian un dato evidente. Las de respuesta corta piden una definición o un dato.',media:'NIVEL MEDIO: preguntas de comprensión que obliguen a relacionar conceptos, explicar diferencias y reconocer ejemplos. En tipo test, los distractores son verosímiles y del mismo tema. Las de verdadero/falso cambian un matiz importante.',dificil:'NIVEL DIFÍCIL, como un examen exigente: aplicación a casos prácticos y situaciones nuevas, matices, excepciones, comparaciones entre autores o teorías y relaciones entre varios temas. En tipo test, los distractores son muy parecidos a la correcta (casi correctos, mezclan conceptos de otros autores o tienen un detalle falso). Las de verdadero/falso esconden trampas sutiles. Las de desarrollo exigen argumentar y relacionar.',mixta:'NIVEL MIXTO: reparte aproximadamente un tercio de preguntas fáciles (definiciones y datos), un tercio medias (comprensión y relación) y un tercio difíciles (casos prácticos, matices y trampas sutiles). Indica en cada pregunta "nivel": "facil", "media" o "dificil".'};
 function missedConcepts(s){
   const by={};(s.answers||[]).forEach(a=>{const k=norm(a.concept||'');if(!k)return;by[k]={concept:a.concept,topicId:a.topicId,ok:a.ok}});
   return Object.values(by).filter(x=>!x.ok);
@@ -1877,7 +1882,8 @@ async function startTest(opts={}){
   const s=cur();const c=V.testCfg;
   const types=Object.keys(c.types).filter(k=>c.types[k]);if(!types.length){toast('Elige al menos un tipo de pregunta.');return}
   const t=opts.missed?null:scopeFocus(s);const ts=opts.missed?null:scopeTopics(s);
-  const label=opts.missed?'Repaso de fallos':scopeLabel(s)+(c.mode==='simulacro'?' · simulacro':'');
+  const difL=(DIFS.find(d=>d[0]===(c.dif||'media'))||DIFS[1])[1].toLowerCase();
+  const label=(opts.missed?'Repaso de fallos':scopeLabel(s)+(c.mode==='simulacro'?' · simulacro':''))+' · '+difL;
   if(s.example){
     let bank=s.quizBank.filter(q=>types.includes(q.tipo)&&(!ts||ts.some(x=>norm(q.tema)===norm(x.title))));
     if(opts.missed){const ms=missedConcepts(s).map(m=>norm(m.concept));bank=s.quizBank.filter(q=>ms.some(m=>norm(q.concepto).includes(m)||m.includes(norm(q.concepto))));if(!bank.length)bank=s.quizBank}
@@ -1891,7 +1897,7 @@ async function startTest(opts={}){
     let focus='';
     if(opts.missed){focus='\nCéntrate en estos conceptos que el estudiante ha fallado (pregúntalos de otra forma):\n'+missedConcepts(s).slice(0,15).map(m=>'- '+m.concept).join('\n')}
     const scope=opts.missed?'todo el temario':scopeText(s);
-    const r=await sm.json(SYS+'\n\n<temario>\n'+contextFor(s,t)+'\n</temario>\n\nTemas:\n'+topicLine(s)+'\n\nCrea un examen de '+c.n+' preguntas sobre '+scope+'.'+focus+'\nTipos permitidos (repártelos): '+types.map(k=>tl[k]).join(', ')+'.\nLas opciones incorrectas deben ser verosímiles. Responde solo con JSON: {"preguntas":[{"tipo":"test|vf|corta|desarrollo","tema":"título exacto del tema","pregunta":"","opciones":["","","",""],"correcta":0,"explicacion":"por qué es correcta y, en tipo test, por qué fallan las otras (máximo 50 palabras)","fuente":"cita literal y corta del temario","concepto":"concepto evaluado en 2 a 5 palabras"}]}. "opciones" solo en tipo test. "correcta": índice 0-3 en test; true o false en vf; la respuesta modelo en corta y desarrollo.',{modelTier:'default'});
+    const r=await sm.json(SYS+'\n\n<temario>\n'+contextFor(s,t)+'\n</temario>\n\nTemas:\n'+topicLine(s)+'\n\nCrea un examen de '+c.n+' preguntas sobre '+scope+'.'+focus+'\n'+DIF_PROMPT[c.dif||'media']+'\nTipos permitidos (repártelos): '+types.map(k=>tl[k]).join(', ')+'.\nLas opciones incorrectas deben ser verosímiles. Responde solo con JSON: {"preguntas":[{"tipo":"test|vf|corta|desarrollo","tema":"título exacto del tema","pregunta":"","opciones":["","","",""],"correcta":0,"explicacion":"por qué es correcta y, en tipo test, por qué fallan las otras (máximo 50 palabras)","fuente":"cita literal y corta del temario","concepto":"concepto evaluado en 2 a 5 palabras"}]}. "opciones" solo en tipo test. "correcta": índice 0-3 en test; true o false en vf; la respuesta modelo en corta y desarrollo.',{modelTier:'default'});
     const qs=((r&&r.preguntas)||[]).filter(q=>q&&q.pregunta&&types.includes(q.tipo)&&(q.tipo!=='test'||(Array.isArray(q.opciones)&&q.opciones.length>=2)));
     if(!qs.length)throw{message:'No llegaron preguntas válidas.'};
     launchTest(qs,label);
@@ -2209,6 +2215,7 @@ const ACT={
   delCard:b=>{const s=cur();s.cards=s.cards.filter(c=>c.id!==b.dataset.id);saveSubject(s);render()},
   exportAnki:()=>exportAnki(),
   testMode:b=>{V.testCfg.mode=b.dataset.m;render()},
+  testDif:b=>{V.testCfg.dif=b.dataset.d;try{S.meta.prefs=S.meta.prefs||{};S.meta.prefs.testDif=b.dataset.d;saveMeta()}catch(e){}render()},
   startTest:()=>startTest(),
   startMissed:()=>startTest({missed:true}),
   scopeMode:b=>{const s=cur();const sc=scopeOf(s);sc.mode=b.dataset.m;V.review=null;clearInterval(V.gameTimer);V.game=null;render()},
