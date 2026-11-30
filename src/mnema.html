@@ -656,9 +656,9 @@ body.docopen{overflow:hidden}
 .side-group .side-nav{gap:2px}
 .side-group .tab{padding:9px 12px;min-height:42px}
 @media (max-width:899px){
-  .bnav{grid-template-columns:minmax(0,1.05fr) 1px minmax(0,6fr)!important;align-items:stretch}
+  .bnav{grid-template-columns:1fr!important;align-items:stretch}
   .bnav-sep{background:var(--line);margin:8px 2px}
-  .bnav-subj{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;background:var(--surface-2);border-radius:14px;padding:2px}
+  .bnav-subj{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
 }
 .tfiles .tpdf{background:var(--spark);font-size:15px;box-shadow:none}
 .block.over{outline:2px dashed var(--spark);outline-offset:4px}
@@ -673,6 +673,11 @@ body.docopen{overflow:hidden}
 .tfrom{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 20px 8px 58px;font-size:14px;color:var(--ink-2)}
 @media (max-width:560px){.tfrom{margin-left:16px;margin-right:16px}}
 @media (max-width:380px){.bnav .tab{font-size:9.5px;letter-spacing:-.1px}.bnav .tab span{white-space:nowrap}}
+.hrow{grid-template-columns:minmax(0,1fr) 90px 40px auto!important;gap:10px}
+@media (max-width:560px){.hrow{grid-template-columns:minmax(0,1fr) 34px!important}.hrow .bar{display:none}.hrow .btn{grid-column:1/-1;justify-self:start}}
+.draftp{border:1px solid var(--spark);background:var(--spark-soft)}
+.mtop .tab.mini[aria-current="page"]{background:rgba(255,255,255,.18);border-radius:12px}
+@media (max-width:380px){.mtop .side-brand{display:none}}
 </style>
 
 <div class="shell">
@@ -702,6 +707,7 @@ body.docopen{overflow:hidden}
   <header class="mtop">
     <button class="mback" type="button" data-act="goBack" aria-label="Atrás" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
     <div class="side-brand"><svg width="30" height="30" viewBox="0 0 84 84" aria-hidden="true"><polyline points="14,66 14,18 42,50 70,18 70,66" fill="none" stroke="currentColor" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/><circle cx="14" cy="66" r="7.5" fill="currentColor"/><circle cx="14" cy="18" r="7.5" fill="currentColor"/><circle cx="70" cy="18" r="7.5" fill="currentColor"/><circle cx="70" cy="66" r="7.5" fill="currentColor"/><circle cx="42" cy="50" r="11" fill="#7FA4FF"/></svg><span class="word">mnema</span></div>
+    <button class="tab mini mt-asig" data-tab="temario" type="button" aria-label="Asignaturas" title="Asignaturas"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
     <label for="subjSel2" class="sr">Asignatura</label><select id="subjSel2" class="subj-sel"></select>
     <button class="tab admin-link mini" data-tab="admin" type="button" hidden aria-label="Administración"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></button>
     <button class="reload-btn mini" type="button" data-act="reloadApp" aria-label="Recargar" title="Recargar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
@@ -710,8 +716,6 @@ body.docopen{overflow:hidden}
   <main class="wrap" id="main"></main>
 </div>
 <nav class="bnav" aria-label="Secciones">
-  <button class="tab" data-tab="temario" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Asignaturas</span></button>
-  <span class="bnav-sep" aria-hidden="true"></span>
   <div class="bnav-subj" role="group" aria-label="De la asignatura elegida">
     <button class="tab" data-tab="contenido" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 12h5"/></svg><span>Contenido</span></button>
     <button class="tab" data-tab="hoy" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span>Hoy</span></button>
@@ -1885,26 +1889,43 @@ function renderTests(s){
   const missed=missedConcepts(s);
   const types=[['test','Tipo test'],['vf','Verdadero / falso'],['corta','Respuesta corta'],['desarrollo','Desarrollo']];
   if(!s.topics.length)return '<div class="stack">'+exampleBanner(s)+'<div class="panel empty"><h2 class="sec">Primero, tu temario</h2><p class="muted">Sube y analiza tu temario para que Mnema pueda hacerte tests de cada tema.</p><button class="btn" type="button" data-act="go" data-tab="temario">Ir a la asignatura</button></div></div>';
-  return '<div class="stack">'+exampleBanner(s)+
+  const pool=failedPool(s);
+  return '<div class="stack">'+exampleBanner(s)+draftPanel(s)+
   '<div class="panel stack"><h2 class="sec">Nuevo test</h2>'+
   scopePicker(s,'De qué temas salen las preguntas')+'<label class="lbl" for="tN" style="max-width:220px">Número de preguntas<select id="tN">'+[5,10,15,20,30].map(n=>'<option'+(c.n===n?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'+
   '<div class="stack" style="gap:6px"><span class="lbl">Tipos de pregunta</span><div class="checks">'+types.map(([k,l])=>'<label class="check" for="ty_'+k+'"><input type="checkbox" id="ty_'+k+'" data-ty="'+k+'"'+(c.types[k]?' checked':'')+'>'+l+'</label>').join('')+'</div></div>'+
   '<div class="stack" style="gap:6px"><span class="lbl" id="difLbl">Dificultad</span><div class="seg" role="group" aria-labelledby="difLbl">'+DIFS.map(([k,l])=>'<button type="button" data-act="testDif" data-d="'+k+'" aria-pressed="'+((c.dif||'media')===k)+'">'+l+'</button>').join('')+'</div><p class="faint" style="margin:0;font-size:13.5px">'+DIF_HELP[c.dif||'media']+'</p></div>'+
   '<div class="row"><div class="seg" role="group" aria-label="Modo"><button type="button" data-act="testMode" data-m="practica" aria-pressed="'+(c.mode==='practica')+'">Práctica</button><button type="button" data-act="testMode" data-m="simulacro" aria-pressed="'+(c.mode==='simulacro')+'">Simulacro cronometrado</button></div>'+(c.mode==='simulacro'?'<label class="row" for="tMin" style="gap:6px"><input type="number" id="tMin" min="3" max="180" value="'+c.min+'" style="width:84px"> minutos</label>':'')+'</div>'+
   '<p class="faint" style="margin:0;font-size:13.5px">'+(c.mode==='practica'?'Ves la corrección y la explicación después de cada pregunta.':'Como en el examen real: sin ayudas, con reloj, y la nota al final.')+'</p>'+
-  '<div class="row"><button class="btn" type="button" data-act="startTest">Empezar test</button>'+(missed.length?'<button class="btn soft" type="button" data-act="startMissed">Repasar mis fallos ('+missed.length+')</button>':'')+'</div></div>'+
+  '<div class="row"><button class="btn" type="button" data-act="startTest">Empezar test</button>'+(pool.length?'<button class="btn soft" type="button" data-act="retryFailed">Repetir preguntas falladas ('+pool.length+')</button>':'')+(missed.length?'<button class="btn ghost" type="button" data-act="startMissed">Preguntas nuevas sobre mis fallos</button>':'')+'</div>'+
+  (pool.length?'<p class="faint" style="margin:0;font-size:13.5px">«Repetir preguntas falladas» te vuelve a poner las mismas preguntas que fallaste; cuando las aciertes, salen de la lista.</p>':'')+'</div>'+
   historyHtml(s)+'</div>';
 }
 const DIFS=[['facil','Fácil'],['media','Media'],['dificil','Difícil'],['mixta','Mixta']];
 const DIF_HELP={facil:'Preguntas directas sobre definiciones y datos clave, con opciones fáciles de distinguir.',media:'Comprender y relacionar conceptos, con opciones parecidas entre sí.',dificil:'Casos prácticos, matices, excepciones y comparaciones, con trampas como en un examen exigente.',mixta:'Un poco de todo: preguntas fáciles, medias y difíciles mezcladas.'};
 const DIF_PROMPT={facil:'NIVEL FÁCIL: preguntas directas sobre definiciones, datos, autores y conceptos clave tal como aparecen en el temario. En tipo test, los distractores se distinguen con claridad de la respuesta correcta. Las de verdadero/falso cambian un dato evidente. Las de respuesta corta piden una definición o un dato.',media:'NIVEL MEDIO: preguntas de comprensión que obliguen a relacionar conceptos, explicar diferencias y reconocer ejemplos. En tipo test, los distractores son verosímiles y del mismo tema. Las de verdadero/falso cambian un matiz importante.',dificil:'NIVEL DIFÍCIL, como un examen exigente: aplicación a casos prácticos y situaciones nuevas, matices, excepciones, comparaciones entre autores o teorías y relaciones entre varios temas. En tipo test, los distractores son muy parecidos a la correcta (casi correctos, mezclan conceptos de otros autores o tienen un detalle falso). Las de verdadero/falso esconden trampas sutiles. Las de desarrollo exigen argumentar y relacionar.',mixta:'NIVEL MIXTO: reparte aproximadamente un tercio de preguntas fáciles (definiciones y datos), un tercio medias (comprensión y relación) y un tercio difíciles (casos prácticos, matices y trampas sutiles). Indica en cada pregunta "nivel": "facil", "media" o "dificil".'};
+function failedPool(s){
+  const m=new Map();(s.tests||[]).forEach(t=>{if(!t.qs)return;t.qs.forEach((q,i)=>{const k=norm(q.pregunta||'');if(!k)return;m.set(k,{q,ok:((t.ans[i]||{}).score||0)>=0.6})})});
+  return [...m.values()].filter(x=>!x.ok).map(x=>x.q);
+}
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function draftPanel(s){
+  const d=s.testDraft;if(!d)return '';const done=d.ans.filter(a=>a&&(a.given!=null||(a.text||'').trim())).length;
+  return '<div class="panel stack draftp"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><span class="eyebrow">Borrador</span><h3 style="margin:2px 0 0">'+esc(d.label)+'</h3><p class="muted" style="margin:4px 0 0;font-size:14px">'+done+' de '+d.qs.length+' respondidas · guardado el '+esc(fmtDate(isoDate(new Date(d.savedAt))))+(d.left?' · te quedaban '+Math.max(1,Math.round(d.left/60000))+' min':'')+'</p></div></div><div class="row"><button class="btn" type="button" data-act="resumeDraft">Continuar el test</button><button class="btn ghost" type="button" data-act="dropDraft">Descartar</button></div></div>';
+}
+function saveDraft(){
+  const T=V.test;const s=cur();if(!T||T.done||!s||T.review)return false;saveOpen();
+  s.testDraft={qs:T.qs,ans:T.ans,i:T.i,mode:T.mode,label:T.label,left:T.endsAt?Math.max(0,T.endsAt-Date.now()):null,savedAt:Date.now()};saveSubject(s);return true;
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){const T=V.test;if(T&&!T.done&&!T.review&&T.ans.some(a=>a&&(a.given!=null||(a.text||'').trim())))try{saveDraft();Store.flush&&Store.flush()}catch(e){}}});
 function missedConcepts(s){
   const by={};(s.answers||[]).forEach(a=>{const k=norm(a.concept||'');if(!k)return;by[k]={concept:a.concept,topicId:a.topicId,ok:a.ok}});
   return Object.values(by).filter(x=>!x.ok);
 }
 function historyHtml(s){
-  const h=(s.tests||[]).slice(-6).reverse();if(!h.length)return '';
-  return '<div class="panel"><h3 style="margin-bottom:6px">Últimos tests</h3>'+h.map(x=>'<div class="mrow"><span class="nm">'+esc(x.label)+' <span class="faint" style="font-size:12.5px">· '+fmtDate(x.date)+'</span></span>'+mbar(x.score)+'<span class="num" style="text-align:right">'+(x.score*10).toFixed(1)+'</span></div>').join('')+'</div>';
+  const all=s.tests||[];const h=all.map((x,i)=>({x,i})).reverse().slice(0,V.histAll?30:8);if(!h.length)return '';
+  return '<div class="panel"><h3 style="margin-bottom:6px">Tests hechos</h3>'+h.map(({x,i})=>'<div class="mrow hrow"><span class="nm">'+esc(x.label)+' <span class="faint" style="font-size:12.5px">· '+fmtDate(x.date)+'</span></span>'+mbar(x.score)+'<span class="num" style="text-align:right">'+(x.score*10).toFixed(1)+'</span>'+(x.qs?'<button class="btn small ghost" type="button" data-act="reviewTest" data-i="'+i+'">Ver respuestas</button>':'<span class="faint" style="font-size:12px">—</span>')+'</div>').join('')+
+    (all.length>8&&!V.histAll?'<button class="linkbtn" type="button" data-act="histAll" style="margin-top:8px">Ver todos ('+all.length+')</button>':'')+'</div>';
 }
 async function startTest(opts={}){
   const s=cur();const c=V.testCfg;
@@ -1931,9 +1952,9 @@ async function startTest(opts={}){
     launchTest(qs,label);
   }catch(e){V.test=null;render();toast(errMsg(e))}
 }
-function launchTest(qs,label){
-  const c=V.testCfg;
-  V.test={qs,i:0,ans:qs.map(()=>null),mode:c.mode,label,start:Date.now(),endsAt:c.mode==='simulacro'?Date.now()+c.min*60000:null,done:false};
+function launchTest(qs,label,res){
+  const c=V.testCfg;res=res||{};
+  V.test={qs,i:res.i||0,ans:res.ans||qs.map(()=>null),mode:c.mode,label,start:Date.now(),endsAt:c.mode==='simulacro'?Date.now()+(res.left!=null?res.left:c.min*60000):null,done:false};
   clearInterval(V.testTimer);
   if(V.test.endsAt)V.testTimer=setInterval(()=>{const T=V.test;if(!T||T.done){clearInterval(V.testTimer);return}const left=T.endsAt-Date.now();if(left<=0){clearInterval(V.testTimer);toast('Se acabó el tiempo.');finishTest();return}const el=$('#tClock');if(el)el.textContent=fmtClock(Math.ceil(left/1000))},1000);
   render();
@@ -1959,7 +1980,7 @@ function renderQuestion(s,T){
   }
   const last=T.i===T.qs.length-1;
   const canNext=prac?reveal&&!(a&&a.selfCheck):true;
-  return '<div class="stack qcard"><div class="progress-line"><span class="num faint" style="font-size:13px">'+(T.i+1)+' / '+T.qs.length+'</span>'+mbar((T.i+(reveal?1:0))/T.qs.length)+(T.endsAt?'<span class="chip warn num" id="tClock">'+fmtClock(Math.max(0,Math.ceil((T.endsAt-Date.now())/1000)))+'</span>':'')+'<button class="btn small ghost" type="button" data-act="quitTest">Salir</button></div>'+
+  return '<div class="stack qcard"><div class="progress-line"><span class="num faint" style="font-size:13px">'+(T.i+1)+' / '+T.qs.length+'</span>'+mbar((T.i+(reveal?1:0))/T.qs.length)+(T.endsAt?'<span class="chip warn num" id="tClock">'+fmtClock(Math.max(0,Math.ceil((T.endsAt-Date.now())/1000)))+'</span>':'')+'<button class="btn small soft" type="button" data-act="draftTest">Guardar borrador</button><button class="btn small ghost" type="button" data-act="quitTest">Salir</button></div>'+
   '<div class="panel stack"><div class="row"><span class="chip">'+esc(q.tema||'')+'</span><span class="chip spark">'+({test:'Tipo test',vf:'Verdadero o falso',corta:'Respuesta corta',desarrollo:'Desarrollo'}[q.tipo])+'</span></div><h2 style="font-size:19px;font-weight:500;line-height:1.4">'+esc(q.pregunta)+'</h2>'+inner+fb+'</div>'+
   '<div class="row" style="justify-content:space-between">'+(T.i>0&&!prac?'<button class="btn ghost" type="button" data-act="prevQ">Anterior</button>':'<span></span>')+
   (last?'<button class="btn" type="button" data-act="finishTest"'+(canNext?'':' disabled')+'>'+(prac?'Ver resultados':'Entregar examen')+'</button>':'<button class="btn" type="button" data-act="nextQ"'+(canNext?'':' disabled')+'>Siguiente</button>')+'</div></div>';
@@ -1992,14 +2013,16 @@ async function finishTest(){
   s.answers=s.answers||[];
   T.qs.forEach((q,i)=>s.answers.push({topicId:findTopicId(s,q.tema),ok:(T.ans[i].score||0)>=0.6,at:Date.now(),concept:q.concepto||q.pregunta.slice(0,40)}));
   if(s.answers.length>400)s.answers=s.answers.slice(-400);
-  s.tests=(s.tests||[]).concat([{label:T.label,date:today(),score,n:T.qs.length}]).slice(-30);
+  const slim=q=>({tipo:q.tipo,tema:q.tema,pregunta:q.pregunta,opciones:q.opciones,correcta:q.correcta,explicacion:q.explicacion,fuente:q.fuente,concepto:q.concepto});
+  s.tests=(s.tests||[]).concat([{id:rid(),label:T.label,date:today(),score,n:T.qs.length,qs:T.qs.map(slim),ans:T.ans.map(a=>({given:a.given==null?null:a.given,text:a.text||'',score:a.score||0,verdict:a.verdict||'',feedback:a.feedback||''}))}]).slice(-30);
+  if(s.testDraft)delete s.testDraft;
   saveSubject(s);markActive(T.qs.length);pushScore(s,{test:score});render();
 }
 function renderResults(s,T){
   if(T.grading)return '<div class="panel empty"><span class="spin" style="width:28px;height:28px;color:var(--spark)"></span><h2 class="sec">Corrigiendo tu examen</h2><p class="muted">Claude está revisando tus respuestas abiertas con el temario delante.</p></div>';
   const nota=(T.score*10).toFixed(1);const wrong=T.qs.filter((q,i)=>(T.ans[i].score||0)<0.6).length;
-  return '<div class="stack qcard"><div class="panel stack" style="align-items:center;text-align:center"><span class="eyebrow">'+esc(T.label)+'</span><div class="count num">'+nota.replace('.',',')+'</div><span class="muted">sobre 10 · '+(T.qs.length-wrong)+' de '+T.qs.length+' bien</span>'+mbar(T.score)+
-  '<div class="row" style="justify-content:center">'+(wrong?'<button class="btn" type="button" data-act="failCards">Crear tarjetas con los '+wrong+' fallos</button>':'')+'<button class="btn ghost" type="button" data-act="newTest">Otro test</button></div></div>'+
+  return '<div class="stack qcard">'+(T.review?'<div class="row"><button class="backbtn" type="button" data-act="newTest"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Volver a Tests</button><span class="faint" style="font-size:13.5px">Hecho el '+esc(fmtDate(T.date))+'</span></div>':'')+'<div class="panel stack" style="align-items:center;text-align:center"><span class="eyebrow">'+esc(T.label)+'</span><div class="count num">'+nota.replace('.',',')+'</div><span class="muted">sobre 10 · '+(T.qs.length-wrong)+' de '+T.qs.length+' bien</span>'+mbar(T.score)+
+  '<div class="row" style="justify-content:center">'+(wrong?'<button class="btn" type="button" data-act="retryThese">Repetir las '+wrong+' falladas</button><button class="btn soft" type="button" data-act="failCards">Crear tarjetas con los fallos</button>':'')+'<button class="btn ghost" type="button" data-act="newTest">'+(T.review?'Volver a Tests':'Otro test')+'</button></div></div>'+
   '<div class="panel">'+T.qs.map((q,i)=>{const a=T.ans[i];const sc=a.score||0;const cls=sc>=0.75?'ok':sc>=0.4?'mid':'ko';
     let your='';if(q.tipo==='test')your=a.given!=null?q.opciones[a.given]:'—';else if(q.tipo==='vf')your=a.given==null?'—':a.given===0?'Verdadero':'Falso';else your=a.text||'—';
     let right=q.tipo==='test'?q.opciones[Number(q.correcta)]:q.tipo==='vf'?((q.correcta===true||q.correcta==='true')?'Verdadero':'Falso'):q.correcta;
@@ -2257,7 +2280,18 @@ const ACT={
   nextQ:()=>{const T=V.test;saveOpen();T.i=Math.min(T.qs.length-1,T.i+1);render();window.scrollTo(0,0)},
   prevQ:()=>{const T=V.test;saveOpen();T.i=Math.max(0,T.i-1);render()},
   finishTest:()=>{saveOpen();finishTest()},
-  quitTest:()=>{clearInterval(V.testTimer);V.test=null;render()},
+  quitTest:()=>{const T=V.test;const answered=T&&!T.done&&T.ans.some(a=>a&&(a.given!=null||(a.text||'').trim()));
+    if(!answered){clearInterval(V.testTimer);V.test=null;render();return}
+    openModal('<h3>¿Salir del test?</h3><p class="muted" style="margin:0">Puedes guardarlo como borrador y seguir más tarde donde lo dejaste.</p><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Seguir con el test</button><button class="btn danger" type="button" data-mact="drop">Salir sin guardar</button><button class="btn" type="button" data-mact="save">Guardar borrador</button></div>',bx=>{
+      bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;closeModal();if(a.dataset.mact==='cancel')return;if(a.dataset.mact==='save'){saveDraft();toast('Test guardado como borrador.')}else{const s0=cur();if(s0&&s0.testDraft){delete s0.testDraft;saveSubject(s0)}}clearInterval(V.testTimer);V.test=null;render()}})},
+  draftTest:()=>{if(saveDraft()){clearInterval(V.testTimer);V.test=null;render();window.scrollTo(0,0);toast('Test guardado como borrador. Lo tienes arriba en Tests para continuarlo.')}},
+  resumeDraft:()=>{const s=cur();const d=s.testDraft;if(!d)return;delete s.testDraft;saveSubject(s);
+    V.testCfg.mode=d.mode;launchTest(d.qs,d.label,{ans:d.ans,i:d.i,left:d.left})},
+  dropDraft:()=>{const s=cur();openModal('<h3>¿Descartar el borrador?</h3><p class="muted" style="margin:0">Se perderán las respuestas que llevabas.</p><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn danger" type="button" data-mact="ok">Descartar</button></div>',bx=>{bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;closeModal();if(a.dataset.mact==='ok'){delete s.testDraft;saveSubject(s);render()}}})},
+  reviewTest:b=>{const s=cur();const t=(s.tests||[])[+b.dataset.i];if(!t||!t.qs)return;V.test={review:true,done:true,qs:t.qs,ans:t.ans,score:t.score,label:t.label,date:t.date,qsAll:t.qs};render();window.scrollTo(0,0)},
+  histAll:()=>{V.histAll=true;render()},
+  retryFailed:()=>{const s=cur();const pool=shuffle(failedPool(s));if(!pool.length){toast('No tienes preguntas falladas pendientes.');return}V.testCfg.mode='practica';launchTest(pool.slice(0,Math.max(V.testCfg.n,10)),'Preguntas falladas')},
+  retryThese:()=>{const T=V.test;if(!T)return;const qs=T.qs.filter((q,i)=>((T.ans[i]||{}).score||0)<0.6);if(!qs.length)return;V.testCfg.mode='practica';launchTest(shuffle(qs),'Falladas de: '+String(T.label).replace(/^Falladas de: /,''))},
   newTest:()=>{V.test=null;render()},
   failCards:()=>{const T=V.test;const s=cur();let n=0;
     T.qs.forEach((q,i)=>{if((T.ans[i].score||0)>=0.6)return;let a=q.tipo==='test'?q.opciones[Number(q.correcta)]:q.tipo==='vf'?((q.correcta===true||q.correcta==='true')?'Verdadero':'Falso')+'. '+(q.explicacion||''):String(q.correcta);
@@ -2324,7 +2358,7 @@ const MANUAL=[
   items:[['Emparejar','Une cada pregunta con su respuesta lo más rápido que puedas. Cada fallo suma 2 segundos y se guarda tu récord.']],
   tip:'Si estudias en grupo, tu mejor tiempo aparece en la clasificación.'},
  {id:'tests',icon:'test',color:'#4A7DFF',title:'Tests y simulacros',desc:'Ponte a prueba antes del examen.',
-  steps:['Elige qué entra (todo, un bloque, un tema o varios), cuántas preguntas y de qué tipo: tipo test, verdadero/falso, respuesta corta o desarrollo.','Elige **Práctica** (ves la corrección tras cada pregunta) o **Simulacro** (con reloj y sin ayudas, como el examen real).','Al terminar, convierte tus fallos en tarjetas o pulsa **Repasar mis fallos**.'],
+  steps:['Elige qué entra (todo, un bloque, un tema o varios), cuántas preguntas y de qué tipo: tipo test, verdadero/falso, respuesta corta o desarrollo.','Elige **Práctica** (ves la corrección tras cada pregunta) o **Simulacro** (con reloj y sin ayudas, como el examen real).','Elige también la **dificultad**: fácil, media, difícil o mixta.','Si no puedes terminarlo, pulsa **Guardar borrador** y continúalo más tarde desde Tests.','Al terminar, en **Tests hechos** puedes abrir cualquier test con **Ver respuestas**, y con **Repetir preguntas falladas** vuelves a hacer las que fallaste hasta acertarlas.'],
   tip:'Las respuestas abiertas se corrigen con nota y un comentario de qué te ha faltado.'},
  {id:'tutor',icon:'chat',color:'#0EA5B7',title:'Tutor',desc:'Un profe que se sabe tu temario.',
   items:[['Explícame','Te explica lo que no entiendes, con ejemplos y comparaciones.'],['Pregúntame','Es él quien te hace preguntas para que razones tú, sin darte la respuesta.'],['Qué entra','Elige todo el temario, un bloque, un tema o varios.']]},
