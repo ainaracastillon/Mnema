@@ -677,6 +677,15 @@ body.docopen{overflow:hidden}
 .tfiles .tpdf{background:var(--spark);font-size:15px;box-shadow:none}
 .block.over{outline:2px dashed var(--spark);outline-offset:4px}
 .bfiles{margin:0 0 2px}
+.asg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center}
+.asg-n{display:flex;align-items:center;gap:8px;min-width:0;font-weight:500;font-size:14.5px;text-align:left}
+.asg-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.asg select{width:100%}
+#mAssign{text-align:left}
+.asg .lic{width:30px;height:34px;font-size:8.5px;flex-shrink:0}
+@media (max-width:560px){.asg{grid-template-columns:1fr}}
+.tfrom{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 20px 8px 58px;font-size:14px;color:var(--ink-2)}
+@media (max-width:560px){.tfrom{margin-left:16px;margin-right:16px}}
 </style>
 
 <div class="shell">
@@ -1260,10 +1269,11 @@ function topicFiles(s,t){
   const gs=groupMats(materialsOf(s.id).filter(m=>m.topicId===t.id));
   const busy=V.busy['notes_'+t.id];
   if(!gs.length){
-    return s.example?'':'<div class="tdrop" data-drop-tid="'+t.id+'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+FICON.upload+'</svg><span><b>Sube aquí los archivos de este tema</b><small>PDF, Word, texto o fotos. Con ellos funcionan el resumen, el mapa, las tarjetas, los tests y el tutor.</small></span><span class="row" style="gap:6px"><button class="btn small" type="button" data-act="uploadTo" data-tid="'+t.id+'">Elegir archivos</button><button class="btn small ghost" type="button" data-act="pasteText" data-tid="'+t.id+'">Pegar texto</button></span></div>';
+    const bl=s.example?[]:blockLoose(s,t.blockId);
+    return s.example?'':(bl.length?'<div class="tfrom"><span>El bloque tiene '+bl.length+' archivo'+(bl.length===1?'':'s')+' sin tema.</span><button class="btn small soft" type="button" data-act="fromBlock" data-id="'+t.id+'">Añadir archivos del bloque</button></div>':'')+'<div class="tdrop" data-drop-tid="'+t.id+'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+FICON.upload+'</svg><span><b>Sube aquí los archivos de este tema</b><small>PDF, Word, texto o fotos. Con ellos funcionan el resumen, el mapa, las tarjetas, los tests y el tutor.</small></span><span class="row" style="gap:6px"><button class="btn small" type="button" data-act="uploadTo" data-tid="'+t.id+'">Elegir archivos</button><button class="btn small ghost" type="button" data-act="pasteText" data-tid="'+t.id+'">Pegar texto</button></span></div>';
   }
   const kinds=gs.map(g=>kindOf(g.base));
-  return '<div class="tfiles" data-drop-tid="'+(s.example?'':t.id)+'"><span class="tpdf" aria-hidden="true">'+gs.length+'</span><span class="tf-txt"><b>'+gs.length+' archivo'+(gs.length===1?'':'s')+' en este tema</b><small>'+esc(gs.slice(0,3).map(g=>g.base).join(' · '))+(gs.length>3?' · …':'')+' · <button class="linkbtn" type="button" data-act="libTopic" data-id="'+t.id+'">ver en la biblioteca</button></small></span>'+(s.example?'':'<span class="row" style="gap:6px"><button class="btn small ghost" type="button" data-act="uploadTo" data-tid="'+t.id+'">+ Archivos</button></span>')+'</div>';
+  return '<div class="tfiles" data-drop-tid="'+(s.example?'':t.id)+'"><span class="tpdf" aria-hidden="true">'+gs.length+'</span><span class="tf-txt"><b>'+gs.length+' archivo'+(gs.length===1?'':'s')+' en este tema</b><small>'+esc(gs.slice(0,3).map(g=>g.base).join(' · '))+(gs.length>3?' · …':'')+' · <button class="linkbtn" type="button" data-act="libTopic" data-id="'+t.id+'">ver en la biblioteca</button></small></span>'+(s.example?'':'<span class="row" style="gap:6px">'+(blockLoose(s,t.blockId).length?'<button class="btn small ghost" type="button" data-act="fromBlock" data-id="'+t.id+'">Del bloque</button>':'')+'<button class="btn small ghost" type="button" data-act="uploadTo" data-tid="'+t.id+'">+ Archivos</button></span>')+'</div>';
 }
 /* PDF bonito con pdfmake */
 let pdfLibP=null;
@@ -2309,7 +2319,7 @@ const MI={
 };
 const MANUAL=[
  {id:'empezar',icon:'start',color:'#4A7DFF',title:'Primeros pasos',desc:'De cero a estudiar en cinco minutos.',
-  steps:['Ve a **Asignaturas** y pulsa **+ Nueva asignatura**. Ponle nombre, la fecha del examen y, si quieres, una carpeta y un color.','Dentro de la asignatura, crea sus **temas**. Si quieres, agrúpalos en **bloques** (es opcional).','Dentro de cada tema, **sube sus archivos**: PDF, Word, texto o fotos. Con ellos Mnema prepara el resumen, el mapa, las tarjetas, los tests y el tutor.','Vuelve a **Hoy**: ahí tienes cada día lo que te toca estudiar.'],
+  steps:['Ve a **Asignaturas** y pulsa **+ Nueva asignatura**. Ponle nombre, la fecha del examen y, si quieres, una carpeta y un color.','Dentro de la asignatura, crea sus **temas** (puedes crear varios a la vez, uno por línea). Si quieres, agrúpalos en **bloques** (es opcional).','Dentro de cada tema, **sube sus archivos**: PDF, Word, texto o fotos. Con ellos Mnema prepara el resumen, el mapa, las tarjetas, los tests y el tutor.','Vuelve a **Hoy**: ahí tienes cada día lo que te toca estudiar.'],
   tip:'Empieza con un solo tema para probar. Luego sube el resto cuando quieras.'},
  {id:'hoy',icon:'hoy',color:'#0EA5B7',title:'Hoy: tu plan del día',desc:'Qué estudiar hoy y cómo vas.',
   items:[['Plan de hoy','Las tareas que más te ayudan ahora: repasar tarjetas, leer un resumen o hacer un test. Empieza por arriba.'],['Tu semana','Reparte los temas hasta el examen y se reajusta cada día según lo que peor llevas. Los dos últimos días toca simulacro.'],['Racha y dominio','Los días seguidos que has estudiado y cuánto dominas la asignatura.'],['Pomodoro','Bloques de concentración y descanso. Cambia su duración en Mi cuenta › Preferencias.']]},
@@ -2667,16 +2677,55 @@ function blockModal(s,b){
   });
 }
 function sortTopics(s){const order=new Map(blocksOf(s).map((b,i)=>[b.id,i]));const pos=new Map(s.topics.map((t,i)=>[t.id,i]));s.topics.sort((a,b)=>{const ba=blockOf(s,a)?order.get(a.blockId):1e6,bb=blockOf(s,b)?order.get(b.blockId):1e6;return ba-bb||pos.get(a.id)-pos.get(b.id)})}
+function blockLoose(s,bid){return bid?groupMats(materialsOf(s.id).filter(m=>m.blockId===bid&&!m.topicId)):[]}
 function topicModal(s,t,bid){
-  openModal('<h3>'+(t?'Editar tema':'Nuevo tema')+'</h3><label class="lbl" for="mTName">Título del tema<input type="text" id="mTName" maxlength="120" value="'+esc(t?t.title:'')+'" placeholder="Ej.: Tema 4 · La Reconquista"></label>'+blockSelect(s,t?t.blockId||'':bid||'')+
-    (!t?'<p class="faint" style="margin:0;font-size:13.5px">Dentro del tema subirás sus archivos. Con ellos funcionan el resumen, el mapa, las tarjetas, los tests y el tutor.</p>':'')+
-    '<div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button>'+(t?'':'<button class="btn ghost" type="button" data-mact="ok">Solo crear</button>')+'<button class="btn" type="button" data-mact="'+(t?'ok':'okup')+'">'+(t?'Guardar':'Crear y subir archivos')+'</button></div>',bx=>{
-    const go=(up)=>{const title=$('#mTName').value.trim();if(!title){toast('Escribe el título del tema.');return}const blk=$('#mBlock').value||null;let nid=null;
-      if(t){t.title=title.slice(0,120);t.blockId=blk}else{nid=rid();s.topics.push({id:nid,title:title.slice(0,120),blockId:blk,keyTerms:[],summary:'',read:false})}
-      sortTopics(s);saveSubject(s);closeModal();render();toast(t?'Tema guardado.':'Tema creado.');if(up&&nid){V.uploadTarget={topicId:nid,blockId:null};$('#scopedIn').click()}};
-    bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;if(a.dataset.mact==='cancel')return closeModal();go(a.dataset.mact==='okup')};
+  if(!t)return topicsBulkModal(s,bid);
+  openModal('<h3>Editar tema</h3><label class="lbl" for="mTName">Título del tema<input type="text" id="mTName" maxlength="120" value="'+esc(t.title)+'" placeholder="Ej.: Tema 4 · La Reconquista"></label>'+blockSelect(s,t.blockId||'')+
+    '<div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok">Guardar</button></div>',bx=>{
+    const go=()=>{const title=$('#mTName').value.trim();if(!title){toast('Escribe el título del tema.');return}t.title=title.slice(0,120);t.blockId=$('#mBlock').value||null;
+      sortTopics(s);saveSubject(s);closeModal();render();toast('Tema guardado.')};
+    bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;if(a.dataset.mact==='cancel')return closeModal();go()};
     $('#mTName').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
   });
+}
+/* Crear varios temas a la vez y repartir entre ellos los archivos que ya están en el bloque */
+function topicsBulkModal(s,bid){
+  openModal('<h3>Nuevos temas</h3><p class="muted" style="margin:0">Escribe <b>un tema por línea</b>. Puedes crear uno o muchos de una vez.</p>'+
+    '<label class="lbl" for="mTNames">Temas<textarea id="mTNames" rows="6" placeholder="Tema 1 · Perfil profesional del docente&#10;Tema 2 · La función tutorial&#10;Tema 3 · …"></textarea></label>'+blockSelect(s,bid||'')+
+    '<div id="mAssign"></div>'+
+    '<div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn ghost" type="button" data-mact="okup" id="mUpBtn">Crear y subir archivos</button><button class="btn" type="button" data-mact="ok" id="mOkBtn">Crear tema</button></div>',bx=>{
+    const titles=()=>$('#mTNames').value.split('\n').map(x=>x.replace(/^\s*[-•*]\s*/,'').trim()).filter(Boolean).slice(0,60);
+    const draw=()=>{
+      const ts=titles();const blk=$('#mBlock').value||null;const gs=blockLoose(s,blk);const box=$('#mAssign');
+      const keep={};box.querySelectorAll('[data-asg]').forEach(x=>keep[x.dataset.asg]=x.value);
+      $('#mOkBtn').textContent=ts.length>1?'Crear '+ts.length+' temas':'Crear tema';
+      $('#mUpBtn').hidden=ts.length>1;
+      if(!gs.length){box.innerHTML='';return}
+      box.innerHTML='<div class="stack" style="gap:8px"><span class="lbl">Archivos que ya están en el bloque</span><p class="faint" style="margin:0;font-size:13.5px">Elige a qué tema va cada uno. Si lo dejas en el bloque, sirve para todos sus temas.</p>'+
+        gs.map(g=>'<div class="asg"><label class="asg-n" for="asg_'+esc(g.key)+'"><span class="lic '+esc(kindOf(g.base).toLowerCase())+'" aria-hidden="true">'+esc(kindOf(g.base))+'</span><span class="asg-t">'+esc(g.base)+'</span></label><select id="asg_'+esc(g.key)+'" data-asg="'+esc(g.key)+'"><option value="">Dejar en el bloque</option>'+
+          ts.map((x,i)=>'<option value="n'+i+'"'+(keep[g.key]==='n'+i?' selected':'')+'>'+esc(x)+'</option>').join('')+
+          topicsIn(s,blk).map(t=>'<option value="t:'+t.id+'"'+(keep[g.key]==='t:'+t.id?' selected':'')+'>'+esc(t.title)+' (ya creado)</option>').join('')+'</select></div>').join('')+'</div>';
+    };
+    const go=up=>{const ts=titles();if(!ts.length){toast('Escribe al menos un tema.');return}const blk=$('#mBlock').value||null;
+      const ids=ts.map(title=>{const id=rid();s.topics.push({id,title:title.slice(0,120),blockId:blk,keyTerms:[],summary:'',read:false});return id});
+      let moved=0;$('#mAssign').querySelectorAll('[data-asg]').forEach(x=>{const v=x.value;if(!v)return;const tid=v.startsWith('t:')?v.slice(2):ids[+v.slice(1)];if(!tid)return;
+        groupParts(s,x.dataset.asg).forEach(m=>{m.topicId=tid;m.blockId=null;Store.save('m',m)});moved++});
+      sortTopics(s);saveSubject(s);closeModal();render();
+      toast((ids.length===1?'Tema creado':ids.length+' temas creados')+(moved?' y '+moved+' archivo'+(moved===1?'':'s')+' repartido'+(moved===1?'':'s'):'')+'.');
+      if(up&&ids.length===1){V.uploadTarget={topicId:ids[0],blockId:null};$('#scopedIn').click()}};
+    bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;if(a.dataset.mact==='cancel')return closeModal();go(a.dataset.mact==='okup')};
+    $('#mTNames').addEventListener('input',draw);$('#mBlock').addEventListener('change',draw);draw();
+  });
+}
+/* Pasar a un tema archivos que ya están en su bloque */
+function fromBlockModal(s,t){
+  const gs=blockLoose(s,t.blockId);if(!gs.length){toast('Este bloque no tiene archivos sin tema.');return}
+  openModal('<h3>Añadir archivos del bloque</h3><p class="muted" style="margin:0">Marca los archivos del bloque «'+esc((blockOf(s,t)||{}).title||'')+'» que son de «'+esc(t.title)+'». Pasarán a este tema.</p><div class="checks" style="flex-direction:column;align-items:stretch">'+
+    gs.map(g=>'<label class="check" for="fb_'+esc(g.key)+'"><input type="checkbox" id="fb_'+esc(g.key)+'" data-fb="'+esc(g.key)+'">'+esc(g.base)+'</label>').join('')+'</div>'+
+    '<div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok">Añadir al tema</button></div>',bx=>{
+    bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;if(a.dataset.mact==='cancel')return closeModal();
+      const ks=[...bx.querySelectorAll('[data-fb]:checked')].map(x=>x.dataset.fb);if(!ks.length){toast('Marca al menos un archivo.');return}
+      ks.forEach(k=>groupParts(s,k).forEach(m=>{m.topicId=t.id;m.blockId=null;Store.save('m',m)}));closeModal();render();toast(ks.length+' archivo'+(ks.length===1?'':'s')+' añadido'+(ks.length===1?'':'s')+' a «'+t.title+'».')}});
 }
 Object.assign(ACT,{
   newBlock:()=>{const s=cur();if(s&&!s.example)blockModal(s,null)},
@@ -2688,6 +2737,7 @@ Object.assign(ACT,{
         s.blocks=blocksOf(s).filter(x=>x.id!==bl.id);sortTopics(s);saveSubject(s);render();toast('Bloque eliminado.')}closeModal()}})},
   toggleBlock:b=>{const s=cur();S.meta.bcollapsed=S.meta.bcollapsed||{};const k=s.id+':'+b.dataset.bid;if(S.meta.bcollapsed[k])delete S.meta.bcollapsed[k];else S.meta.bcollapsed[k]=true;saveMeta();render()},
   uploadTo:b=>{V.uploadTarget={topicId:b.dataset.tid||null,blockId:b.dataset.bid||null};$('#scopedIn').click()},
+  fromBlock:b=>{const s=cur();const t=s.topics.find(x=>x.id===b.dataset.id);if(t)fromBlockModal(s,t)},
   newTopic:b=>{const s=cur();if(s&&!s.example)topicModal(s,null,b&&b.dataset.bid)},
   editTopic:b=>{const s=cur();const t=s.topics.find(x=>x.id===b.dataset.id);if(t)topicModal(s,t)},
   testBlock:b=>{const s=cur();const sc=scopeOf(s);sc.mode='block';sc.block=b.dataset.bid;V.testCfg.mode='practica';V.test=null;V.tab='tests';render();window.scrollTo(0,0)}
