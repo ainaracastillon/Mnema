@@ -1095,7 +1095,7 @@ const IN_FRAME=(()=>{try{return window.top!==window}catch(e){return true}})();
 V.navStack=[];let navLast=null,navLastPlace=null,ignorePop=0;
 function placeKey(){
   const isAdm=V.me&&V.me.isAdmin&&window.mnemaAdmin;const tab=V.tab==='admin'&&!isAdm?'hoy':V.tab;const s=cur();
-  const parts=[tab,s&&s.id];
+  const parts=[tab];
   if(tab==='temario')parts.push(V.subjView==='detail'&&s?'detail':'list');
   if(tab==='cuenta')parts.push(V.acctTab||'',V.acctTab==='manual'?(V.manSec||''):'');
   if(tab==='admin')parts.push(V.adm&&V.adm.tab||'');
@@ -1116,7 +1116,7 @@ function goBack(fromPop){
   const p=V.navStack.pop();
   if(!p){if(V.tab!=='hoy'){V._noNav=true;V.tab='hoy';render();V._noNav=false;window.scrollTo(0,0)}return}
   podHalt&&V.pod&&(V.pod=null,podHalt());
-  V._noNav=true;applyRestore(p);V.test=V.test&&V.tab==='tests'?V.test:null;render();V._noNav=false;restoreScroll(p);if(!p.y)window.scrollTo(0,0);
+  const keepSubj=S.meta.activeId;V._noNav=true;applyRestore(p);if(keepSubj&&S.meta.activeId!==keepSubj){S.meta.activeId=keepSubj;saveMeta()}V.test=V.test&&V.tab==='tests'?V.test:null;render();V._noNav=false;restoreScroll(p);if(!p.y)window.scrollTo(0,0);
   if(!fromPop&&!IN_FRAME){ignorePop++;try{history.back()}catch(e){ignorePop--}}
 }
 window.addEventListener('popstate',()=>{if(ignorePop>0){ignorePop--;return}goBack(true)});
