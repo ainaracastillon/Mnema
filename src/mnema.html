@@ -690,6 +690,14 @@ body.docopen{overflow:hidden}
 .exbody{flex:1;min-width:200px;display:flex;flex-direction:column;gap:4px}
 @media (max-width:640px){.subnav[aria-label="Secciones de la asignatura"]{flex-wrap:wrap;overflow:visible;margin-inline:0;padding:0}}
 .exdoctxt{margin-top:8px;padding:12px;border-radius:12px;background:var(--surface-2);font-size:14px;max-height:320px;overflow:auto;white-space:normal}
+.grrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:15px}
+.grrow input{min-height:40px}
+.grtable{display:flex;flex-direction:column;gap:6px;max-width:420px}
+.grh,.grr{display:grid;grid-template-columns:1fr 1fr 44px;gap:8px;align-items:center}
+.grh{font-size:13px;color:var(--ink-3);font-weight:600}
+.grr input{min-height:40px;width:100%}
+.grex{padding:10px 12px;border-radius:12px;background:var(--surface-2);font-size:14px}
+.chip.ok{background:#17A673;color:#fff}.chip.bad{background:#E5484D;color:#fff}
 </style>
 
 <div class="shell">
@@ -1255,6 +1263,58 @@ function focoMin(){return S.meta.pomoFoco||25}function descMin(){return S.meta.p
 function setPomo(mode){const p=V.pomo;clearInterval(p.t);p.running=false;p.mode=mode;p.total=p.left=(mode==='foco'?focoMin():descMin())*60}
 
 /* ----- TEMARIO ----- */
+/* ---------- Criterio de corrección del examen (por asignatura) ---------- */
+function gradeCfg(s){const g=Object.assign({mode:'normal',pass:5,wrong:0,blank:0,base:0,rows:[],interp:false},s.grading||{});g.rows=(g.rows||[]).filter(r=>r&&isFinite(+r.a)&&isFinite(+r.n)).map(r=>({a:+r.a,n:+r.n})).sort((x,y)=>x.a-y.a);return g}
+function fracTxt(x){x=+x;const m={0.25:'1/4',0.33:'1/3',0.333:'1/3',0.5:'1/2',1:'1',0.2:'1/5'};const k=Object.keys(m).find(k=>Math.abs(+k-x)<0.005);return k?m[k]:String(x).replace('.',',')}
+function gradeSummary(s){const g=gradeCfg(s);
+  if(g.mode==='resta')return 'Cada fallo resta '+fracTxt(g.wrong)+(g.blank?' y cada blanco '+fracTxt(g.blank):'')+' · aprobado con '+String(g.pass).replace('.',',');
+  if(g.mode==='tabla')return 'Tabla de equivalencias ('+g.rows.length+' filas'+(g.base?', examen de '+g.base:'')+')'+(g.wrong?' · los fallos restan '+fracTxt(g.wrong):'')+' · aprobado con '+String(g.pass).replace('.',',');
+  return 'Cada pregunta vale lo mismo · aprobado con '+String(g.pass).replace('.',',')}
+function gradeOf(s,T){
+  const g=gradeCfg(s);const n=T.qs.length||1;let ok=0,bad=0,badClosed=0,blank=0,pts=0;
+  T.qs.forEach((q,i)=>{const a=T.ans[i]||{};const isBlank=a.blank||(a.given==null&&!String(a.text||'').trim());const sc=a.score||0;
+    if(isBlank){blank++;return}
+    pts+=sc;if(sc>=0.6)ok++;else{bad++;if(q.tipo==='test'||q.tipo==='vf')badClosed++}});
+  const pen=(g.mode==='resta'||g.mode==='tabla')?badClosed*(+g.wrong||0)+blank*(+g.blank||0):0;
+  const net=Math.max(0,pts-pen);let nota;
+  if(g.mode==='tabla'&&g.rows.length){
+    const eq=g.base?net*g.base/n:net;const r=g.rows;let k=-1;r.forEach((x,ix)=>{if(x.a<=eq+1e-9)k=ix});
+    if(k<0)nota=g.interp&&r[0].a>0?r[0].n*eq/r[0].a:0;
+    else if(g.interp&&k<r.length-1){const a=r[k],b=r[k+1];nota=a.n+(b.n-a.n)*(eq-a.a)/((b.a-a.a)||1)}
+    else nota=r[k].n;
+  }else nota=net/n*10;
+  nota=Math.max(0,Math.min(10,nota));
+  return {nota,ok,bad,blank,pen,pass:nota>=(+g.pass||5),g};
+}
+function renderGrading(s){
+  const g=V.grDraft&&V.grDraft.sid===s.id?V.grDraft.g:(V.grDraft={sid:s.id,g:JSON.parse(JSON.stringify(gradeCfg(s)))}).g;
+  const M=[['normal','Normal'],['resta','Los fallos restan'],['tabla','Tabla de equivalencias']];
+  const num=(k,v,step,w)=>'<input type="number" inputmode="decimal" step="'+(step||'any')+'" min="0" data-gr="'+k+'" value="'+esc(v==null?'':v)+'" style="max-width:'+(w||110)+'px">';
+  const chips=(k)=>'<span class="row" style="gap:6px">'+[[0.25,'1/4'],[0.33,'1/3'],[0.5,'1/2'],[1,'1']].map(([v,l])=>'<button type="button" class="chip'+(Math.abs((+g[k]||0)-v)<0.005?' spark':'')+'" data-act="grSet" data-k="'+k+'" data-v="'+v+'">'+l+'</button>').join('')+'</span>';
+  let body='';
+  if(g.mode==='normal')body='<p class="muted" style="margin:0;font-size:14px">Cada pregunta vale lo mismo y los fallos no restan: nota = aciertos ÷ preguntas × 10.</p>';
+  if(g.mode==='resta')body='<div class="grrow"><span>Cada <b>fallo</b> resta</span>'+num('wrong',g.wrong,'0.01')+'<span class="faint">de una pregunta bien</span>'+chips('wrong')+'</div><div class="grrow"><span>Cada pregunta <b>en blanco</b> resta</span>'+num('blank',g.blank,'0.01')+'<span class="faint">(0 si no restan)</span></div><p class="faint" style="margin:0;font-size:13px">Solo restan las preguntas de tipo test y verdadero/falso.</p>';
+  if(g.mode==='tabla'){
+    body='<p class="muted" style="margin:0;font-size:14px">Copia la tabla de la profesora: cuántos aciertos hacen falta para cada nota. En tus tests se ajusta al número de preguntas que pidas.</p>'+
+      '<div class="grrow"><span>La tabla es para un examen de</span>'+num('base',g.base||'','1',90)+'<span>preguntas</span></div>'+
+      '<div class="grtable"><div class="grh"><span>Aciertos (mínimo)</span><span>Nota</span><span></span></div>'+
+      (g.rows.length?g.rows:[{a:'',n:''}]).map((r,i)=>'<div class="grr"><input type="number" inputmode="decimal" step="any" min="0" data-grrow="'+i+'" data-f="a" value="'+esc(r.a)+'"><input type="number" inputmode="decimal" step="any" min="0" max="10" data-grrow="'+i+'" data-f="n" value="'+esc(r.n)+'"><button class="btn small ghost" type="button" data-act="grDelRow" data-i="'+i+'" aria-label="Quitar fila">✕</button></div>').join('')+
+      '<button class="btn small ghost" type="button" data-act="grAddRow">+ Añadir fila</button></div>'+
+      '<label class="check" for="grInterp"><input type="checkbox" id="grInterp" data-grc="interp"'+(g.interp?' checked':'')+'>Entre dos filas, calcular la nota proporcional (si no, se queda la nota de la fila alcanzada)</label>'+
+      '<div class="grrow"><span>Además, cada <b>fallo</b> resta</span>'+num('wrong',g.wrong,'0.01')+'<span>y cada <b>blanco</b></span>'+num('blank',g.blank,'0.01')+'<span class="faint">(0 si no restan)</span></div>';
+  }
+  const ex=(()=>{const n=30,okN=18,badN=8,blN=4;const T={qs:Array.from({length:n},(_,i)=>({tipo:'test'})),ans:Array.from({length:n},(_,i)=>i<okN?{given:0,score:1}:i<okN+badN?{given:1,score:0}:{given:null})};const r=gradeOf(Object.assign({},s,{grading:g}),T);return 'Ejemplo con 30 preguntas: 18 bien, 8 mal y 4 en blanco → <b>'+r.nota.toFixed(2).replace('.',',')+'</b> ('+(r.pass?'aprobado':'suspenso')+')'})();
+  return '<div class="panel stack grpanel"><div><span class="eyebrow">Corrección</span><h3 style="margin:2px 0 0">Cómo se corrige el examen</h3><p class="muted" style="margin:4px 0 0;font-size:14px">Solo se aplica a los <b>simulacros cronometrados</b>; los tests de práctica se puntúan como siempre.</p></div>'+
+    '<div class="seg" role="group" aria-label="Criterio">'+M.map(([k,l])=>'<button type="button" data-act="grMode" data-m="'+k+'" aria-pressed="'+(g.mode===k)+'">'+l+'</button>').join('')+'</div>'+body+
+    '<div class="grrow"><span>Nota para aprobar</span>'+num('pass',g.pass,'0.1',90)+'</div>'+
+    '<p class="grex" style="margin:0">'+ex+'</p>'+
+    '<div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-act="grSave">Guardar criterio</button></div></div>';
+}
+document.addEventListener('input',e=>{const el=e.target;if(!el||!el.dataset||!V.grDraft)return;const g=V.grDraft.g;
+  if(el.dataset.gr){g[el.dataset.gr]=el.value===''?'':+el.value;const p=el.closest('.grpanel');const ex=p&&p.querySelector('.grex');if(ex){const s=cur();const n=30;const T={qs:Array.from({length:n},()=>({tipo:'test'})),ans:Array.from({length:n},(_,i)=>i<18?{given:0,score:1}:i<26?{given:1,score:0}:{given:null})};const r=gradeOf(Object.assign({},s,{grading:g}),T);ex.innerHTML='Ejemplo con 30 preguntas: 18 bien, 8 mal y 4 en blanco → <b>'+r.nota.toFixed(2).replace('.',',')+'</b> ('+(r.pass?'aprobado':'suspenso')+')'}}
+  else if(el.dataset.grrow!=null){const i=+el.dataset.grrow;g.rows=g.rows||[];while(g.rows.length<=i)g.rows.push({a:'',n:''});g.rows[i][el.dataset.f]=el.value===''?'':+el.value}
+});
+document.addEventListener('change',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.grc&&V.grDraft){V.grDraft.g[el.dataset.grc]=el.checked}});
 function renderExamen(s){
   const ns=examNotesOf(s);const d=V.exDraft||(V.exDraft={kind:'entra',text:'',scope:''});const ed=V.exEdit&&ns.find(n=>n.id===V.exEdit);
   const days=s.examDate?daysBetween(today(),s.examDate):null;const ek=ed?(V.exEditKind||ed.kind):d.kind;
@@ -1273,7 +1333,7 @@ function renderExamen(s){
     (V.exDocBusy?'<div class="status" role="status"><span class="spin"></span>'+esc(V.exDocBusy)+'</div>':'')+
     docs.map(d=>'<div class="exrow"><div class="exbody"><b>'+esc(d.name)+'</b><small class="faint">Subido el '+esc(fmtDate(d.date))+' · '+(d.items?d.items+' indicaci'+(d.items===1?'ón sacada':'ones sacadas'):'se tiene en cuenta tal cual')+'</small>'+(V.exDocOpen===d.id?'<div class="exdoctxt">'+esc(d.text).replace(/\n/g,'<br>')+'</div>':'')+'</div><span class="row" style="gap:6px"><button class="btn small ghost" type="button" data-act="exDocView" data-id="'+d.id+'">'+(V.exDocOpen===d.id?'Ocultar texto':'Ver texto')+'</button><button class="btn small ghost" type="button" data-act="exDocExtract" data-id="'+d.id+'">Sacar indicaciones</button><button class="btn small danger" type="button" data-act="exDocDel" data-id="'+d.id+'">Quitar</button></span></div>').join('')+
     '<input type="file" id="exDocIn" accept=".pdf,.docx,.txt,.md,image/*" hidden></div>';
-  return intro+docUp+form+list;
+  return intro+renderGrading(s)+docUp+form+list;
 }
 async function exDocAdd(f){
   const s=cur();if(!s||s.example)return;
@@ -1988,13 +2048,13 @@ function renderTests(s){
   const missed=missedConcepts(s);
   const types=[['test','Tipo test'],['vf','Verdadero / falso'],['corta','Respuesta corta'],['desarrollo','Desarrollo']];
   if(!s.topics.length)return '<div class="stack">'+exampleBanner(s)+'<div class="panel empty"><h2 class="sec">Primero, tu temario</h2><p class="muted">Sube y analiza tu temario para que Mnema pueda hacerte tests de cada tema.</p><button class="btn" type="button" data-act="go" data-tab="temario">Ir a la asignatura</button></div></div>';
-  const pool=failedPool(s);const nEx=examNotesOf(s).length+(s.examDocs||[]).length;
+  const pool=failedPool(s);const nEx=examNotesOf(s).length+(s.examDocs||[]).length;const grLine=c.mode==='practica'?'':'<p class="faint" style="margin:0;font-size:13.5px">Corrección del simulacro: '+esc(gradeSummary(s))+' · <button class="linkbtn" type="button" data-act="goExamen">cambiar</button></p>';
   return '<div class="stack">'+exampleBanner(s)+draftPanel(s)+(nEx?'<div class="banner"><span class="chip spark">Examen</span><span class="t">Las preguntas tienen en cuenta '+nEx+' indicaci'+(nEx===1?'ón':'ones')+' de la profesora (lo que entra y lo que no).</span><button class="btn small ghost" type="button" data-act="goExamen">Ver</button></div>':'')+
   '<div class="panel stack"><h2 class="sec">Nuevo test</h2>'+
   scopePicker(s,'De qué temas salen las preguntas')+'<label class="lbl" for="tN" style="max-width:220px">Número de preguntas<select id="tN">'+[5,10,15,20,30].map(n=>'<option'+(c.n===n?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'+
   '<div class="stack" style="gap:6px"><span class="lbl">Tipos de pregunta</span><div class="checks">'+types.map(([k,l])=>'<label class="check" for="ty_'+k+'"><input type="checkbox" id="ty_'+k+'" data-ty="'+k+'"'+(c.types[k]?' checked':'')+'>'+l+'</label>').join('')+'</div></div>'+
   '<div class="stack" style="gap:6px"><span class="lbl" id="difLbl">Dificultad</span><div class="seg" role="group" aria-labelledby="difLbl">'+DIFS.map(([k,l])=>'<button type="button" data-act="testDif" data-d="'+k+'" aria-pressed="'+((c.dif||'media')===k)+'">'+l+'</button>').join('')+'</div><p class="faint" style="margin:0;font-size:13.5px">'+DIF_HELP[c.dif||'media']+'</p></div>'+
-  '<div class="row"><div class="seg" role="group" aria-label="Modo"><button type="button" data-act="testMode" data-m="practica" aria-pressed="'+(c.mode==='practica')+'">Práctica</button><button type="button" data-act="testMode" data-m="simulacro" aria-pressed="'+(c.mode==='simulacro')+'">Simulacro cronometrado</button></div>'+(c.mode==='simulacro'?'<label class="row" for="tMin" style="gap:6px"><input type="number" id="tMin" min="3" max="180" value="'+c.min+'" style="width:84px"> minutos</label>':'')+'</div>'+
+  grLine+'<div class="row"><div class="seg" role="group" aria-label="Modo"><button type="button" data-act="testMode" data-m="practica" aria-pressed="'+(c.mode==='practica')+'">Práctica</button><button type="button" data-act="testMode" data-m="simulacro" aria-pressed="'+(c.mode==='simulacro')+'">Simulacro cronometrado</button></div>'+(c.mode==='simulacro'?'<label class="row" for="tMin" style="gap:6px"><input type="number" id="tMin" min="3" max="180" value="'+c.min+'" style="width:84px"> minutos</label>':'')+'</div>'+
   '<p class="faint" style="margin:0;font-size:13.5px">'+(c.mode==='practica'?'Ves la corrección y la explicación después de cada pregunta.':'Como en el examen real: sin ayudas, con reloj, y la nota al final.')+'</p>'+
   '<div class="row"><button class="btn" type="button" data-act="startTest">Empezar test</button>'+(pool.length?'<button class="btn soft" type="button" data-act="retryFailed">Repetir preguntas falladas ('+pool.length+')</button>':'')+(missed.length?'<button class="btn ghost" type="button" data-act="startMissed">Preguntas nuevas sobre mis fallos</button>':'')+'</div>'+
   (pool.length?'<p class="faint" style="margin:0;font-size:13.5px">«Repetir preguntas falladas» te vuelve a poner las mismas preguntas que fallaste; cuando las aciertes, salen de la lista.</p>':'')+'</div>'+
@@ -2023,7 +2083,7 @@ function missedConcepts(s){
 }
 function historyHtml(s){
   const all=s.tests||[];const h=all.map((x,i)=>({x,i})).reverse().slice(0,V.histAll?30:8);if(!h.length)return '';
-  return '<div class="panel"><h3 style="margin-bottom:6px">Tests hechos</h3>'+h.map(({x,i})=>'<div class="mrow hrow"><span class="nm">'+esc(x.label)+' <span class="faint" style="font-size:12.5px">· '+fmtDate(x.date)+'</span></span>'+mbar(x.score)+'<span class="num" style="text-align:right">'+(x.score*10).toFixed(1)+'</span>'+(x.qs?'<button class="btn small ghost" type="button" data-act="reviewTest" data-i="'+i+'">Ver respuestas</button>':'<span class="faint" style="font-size:12px">—</span>')+'</div>').join('')+
+  return '<div class="panel"><h3 style="margin-bottom:6px">Tests hechos</h3>'+h.map(({x,i})=>'<div class="mrow hrow"><span class="nm">'+esc(x.label)+' <span class="faint" style="font-size:12.5px">· '+fmtDate(x.date)+'</span></span>'+mbar((x.nota!=null?x.nota/10:x.score))+'<span class="num" style="text-align:right">'+(x.nota!=null?x.nota:x.score*10).toFixed(1).replace('.',',')+'</span>'+(x.qs?'<button class="btn small ghost" type="button" data-act="reviewTest" data-i="'+i+'">Ver respuestas</button>':'<span class="faint" style="font-size:12px">—</span>')+'</div>').join('')+
     (all.length>8&&!V.histAll?'<button class="linkbtn" type="button" data-act="histAll" style="margin-top:8px">Ver todos ('+all.length+')</button>':'')+'</div>';
 }
 async function startTest(opts={}){
@@ -2106,7 +2166,7 @@ function renderQuestion(s,T){
   const canNext=prac?reveal&&!(a&&a.selfCheck):true;
   return '<div class="stack qcard"><div class="progress-line"><span class="num faint" style="font-size:13px">'+(T.i+1)+' / '+T.qs.length+'</span>'+mbar((T.i+(reveal?1:0))/T.qs.length)+(T.endsAt?'<span class="chip warn num" id="tClock">'+fmtClock(Math.max(0,Math.ceil((T.endsAt-Date.now())/1000)))+'</span>':'')+'<button class="btn small soft" type="button" data-act="draftTest">Guardar borrador</button><button class="btn small ghost" type="button" data-act="quitTest">Salir</button></div>'+
   '<div class="panel stack"><div class="row"><span class="chip">'+esc(q.tema||'')+'</span><span class="chip spark">'+({test:'Tipo test',vf:'Verdadero o falso',corta:'Respuesta corta',desarrollo:'Desarrollo'}[q.tipo])+'</span></div><h2 style="font-size:19px;font-weight:500;line-height:1.4">'+esc(q.pregunta)+'</h2>'+inner+fb+'</div>'+
-  '<div class="row" style="justify-content:space-between">'+(T.i>0&&!prac?'<button class="btn ghost" type="button" data-act="prevQ">Anterior</button>':'<span></span>')+
+  '<div class="row" style="justify-content:space-between">'+(T.i>0&&!prac?'<button class="btn ghost" type="button" data-act="prevQ">Anterior</button>':'<span></span>')+(!prac&&!(a&&(a.given!=null||String(a.text||'').trim()))?'<button class="btn ghost" type="button" data-act="blankQ">Dejar en blanco</button>':'')+
   (last?'<button class="btn" type="button" data-act="finishTest"'+(canNext?'':' disabled')+'>'+(prac?'Ver resultados':'Entregar examen')+'</button>':'<button class="btn" type="button" data-act="nextQ"'+(canNext?'':' disabled')+'>Siguiente</button>')+'</div></div>';
 }
 function checkClosed(q,given){
@@ -2138,14 +2198,14 @@ async function finishTest(){
   T.qs.forEach((q,i)=>s.answers.push({topicId:findTopicId(s,q.tema),ok:(T.ans[i].score||0)>=0.6,at:Date.now(),concept:q.concepto||q.pregunta.slice(0,40)}));
   if(s.answers.length>400)s.answers=s.answers.slice(-400);
   const slim=q=>({tipo:q.tipo,tema:q.tema,pregunta:q.pregunta,opciones:q.opciones,correcta:q.correcta,explicacion:q.explicacion,fuente:q.fuente,concepto:q.concepto});
-  s.tests=(s.tests||[]).concat([{id:rid(),label:T.label,date:today(),score,n:T.qs.length,qs:T.qs.map(slim),ans:T.ans.map(a=>({given:a.given==null?null:a.given,text:a.text||'',score:a.score||0,verdict:a.verdict||'',feedback:a.feedback||''}))}]).slice(-30);
+  s.tests=(s.tests||[]).concat([{id:rid(),label:T.label,date:today(),score,nota:T.mode!=='practica'?gradeOf(s,T).nota:null,sim:T.mode!=='practica',n:T.qs.length,qs:T.qs.map(slim),ans:T.ans.map(a=>({given:a.given==null?null:a.given,text:a.text||'',score:a.score||0,verdict:a.verdict||'',feedback:a.feedback||''}))}]).slice(-30);
   if(s.testDraft)delete s.testDraft;
   saveSubject(s);markActive(T.qs.length);pushScore(s,{test:score});render();
 }
 function renderResults(s,T){
   if(T.grading)return '<div class="panel empty"><span class="spin" style="width:28px;height:28px;color:var(--spark)"></span><h2 class="sec">Corrigiendo tu examen</h2><p class="muted">Claude está revisando tus respuestas abiertas con el temario delante.</p></div>';
-  const nota=(T.score*10).toFixed(1);const wrong=T.qs.filter((q,i)=>(T.ans[i].score||0)<0.6).length;
-  return '<div class="stack qcard">'+(T.review?'<p class="faint" style="margin:0;font-size:13.5px">Test hecho el '+esc(fmtDate(T.date))+'</p>':'')+'<div class="panel stack" style="align-items:center;text-align:center"><span class="eyebrow">'+esc(T.label)+'</span><div class="count num">'+nota.replace('.',',')+'</div><span class="muted">sobre 10 · '+(T.qs.length-wrong)+' de '+T.qs.length+' bien</span>'+mbar(T.score)+
+  const SIM=T.mode!=='practica';const G=SIM?gradeOf(s,T):null;const nota=SIM?G.nota.toFixed(2).replace(/0$/,''):(T.score*10).toFixed(1);const wrong=T.qs.filter((q,i)=>(T.ans[i].score||0)<0.6).length;
+  return '<div class="stack qcard">'+(T.review?'<p class="faint" style="margin:0;font-size:13.5px">Test hecho el '+esc(fmtDate(T.date))+'</p>':'')+'<div class="panel stack" style="align-items:center;text-align:center"><span class="eyebrow">'+esc(T.label)+'</span><div class="count num">'+nota.replace('.',',')+'</div>'+(SIM?'<span class="chip '+(G.pass?'ok':'bad')+'">'+(G.pass?'Aprobado':'Suspenso')+'</span><span class="muted">'+G.ok+' bien · '+G.bad+' mal · '+G.blank+' en blanco'+(G.pen?' · restan '+G.pen.toFixed(2).replace('.',','):'')+'</span><span class="faint" style="font-size:13px">'+esc(gradeSummary(s))+'</span>'+mbar(G.nota/10):'<span class="muted">sobre 10 · '+(T.qs.length-wrong)+' de '+T.qs.length+' bien</span>'+mbar(T.score))+
   '<div class="row" style="justify-content:center">'+(wrong?'<button class="btn" type="button" data-act="retryThese">Repetir las '+wrong+' falladas</button><button class="btn soft" type="button" data-act="failCards">Crear tarjetas con los fallos</button>':'')+'<button class="btn ghost" type="button" data-act="newTest">'+(T.review?'Volver a Tests':'Otro test')+'</button><button class="btn ghost" type="button" data-act="closeToHoy">Cerrar</button></div></div>'+
   '<div class="panel">'+T.qs.map((q,i)=>{const a=T.ans[i];const sc=a.score||0;const cls=sc>=0.75?'ok':sc>=0.4?'mid':'ko';
     let your='';if(q.tipo==='test')your=a.given!=null?q.opciones[a.given]:'—';else if(q.tipo==='vf')your=a.given==null?'—':a.given===0?'Verdadero':'Falso';else your=a.text||'—';
@@ -2472,7 +2532,7 @@ const MANUAL=[
  {id:'hoy',icon:'hoy',color:'#0EA5B7',title:'Hoy: tu plan del día',desc:'Qué estudiar hoy y cómo vas.',
   items:[['Plan de hoy','Las tareas que más te ayudan ahora: repasar tarjetas, leer un resumen o hacer un test. Empieza por arriba.'],['Tu semana','Reparte los temas hasta el examen y se reajusta cada día según lo que peor llevas. Los dos últimos días toca simulacro.'],['Racha y dominio','Los días seguidos que has estudiado y cuánto dominas la asignatura.'],['Pomodoro','Bloques de concentración y descanso. Cambia su duración en Mi cuenta › Preferencias.']]},
  {id:'asignaturas',icon:'folder',color:'#F08A24',title:'Asignaturas y carpetas',desc:'Organiza todo como en tu mochila.',
-  items:[['Carpetas','Agrupa tus asignaturas por curso, trimestre u oposición con **+ Nueva carpeta**. Puedes renombrarlas, plegarlas o eliminarlas.'],['Editar una asignatura','Pulsa **Editar** para cambiar el nombre, la fecha del examen, el color o moverla a otra carpeta.'],['Asignatura › Bloque › Tema','Cada asignatura se divide en **temas**, y los temas se pueden agrupar en **bloques** (opcional). Los archivos se suben **dentro de un tema** o, si valen para varios temas, **en el bloque** con «Subir archivos» (sin clasificarlos en un tema).'],['Indicaciones del examen','En cada asignatura, la pestaña **Examen** guarda lo que diga la profesora: qué **entra**, qué **no entra**, qué es **importante** y otras indicaciones, de toda la asignatura o de un tema o bloque. También puedes **subir el documento** de la profesora y Mnema saca de él las indicaciones. Mnema lo tiene en cuenta en tests, tarjetas, resúmenes, mapas, pódcast y tutor.'],['Biblioteca','En cada asignatura, la pestaña **Biblioteca** reúne los archivos que tú has subido: abrir el original, leer y subrayar, renombrar, mover a otro tema, reemplazar o quitar.'],['Cambiar de asignatura','Usa el selector de arriba del menú (o de la barra superior en el móvil).']]},
+  items:[['Carpetas','Agrupa tus asignaturas por curso, trimestre u oposición con **+ Nueva carpeta**. Puedes renombrarlas, plegarlas o eliminarlas.'],['Editar una asignatura','Pulsa **Editar** para cambiar el nombre, la fecha del examen, el color o moverla a otra carpeta.'],['Asignatura › Bloque › Tema','Cada asignatura se divide en **temas**, y los temas se pueden agrupar en **bloques** (opcional). Los archivos se suben **dentro de un tema** o, si valen para varios temas, **en el bloque** con «Subir archivos» (sin clasificarlos en un tema).'],['Indicaciones del examen','En cada asignatura, la pestaña **Examen** guarda lo que diga la profesora: qué **entra**, qué **no entra**, qué es **importante** y otras indicaciones, de toda la asignatura o de un tema o bloque. También puedes **subir el documento** de la profesora y Mnema saca de él las indicaciones. Mnema lo tiene en cuenta en tests, tarjetas, resúmenes, mapas, pódcast y tutor. Ahí también eliges **cómo se corrige el examen**: normal, los fallos (y blancos) restan, o una tabla de equivalencias de aciertos a nota; se aplica solo a los simulacros cronometrados (los tests de práctica no cambian).'],['Biblioteca','En cada asignatura, la pestaña **Biblioteca** reúne los archivos que tú has subido: abrir el original, leer y subrayar, renombrar, mover a otro tema, reemplazar o quitar.'],['Cambiar de asignatura','Usa el selector de arriba del menú (o de la barra superior en el móvil).']]},
  {id:'temas',icon:'book',color:'#8B5CF6',title:'Resúmenes, mapas, pódcast y tablas',desc:'Cuatro formas de estudiar cada tema.',
   items:[['Resumen','Lo esencial del tema, con los conceptos clave ==resaltados==. Puedes escucharlo en voz alta y marcarlo como leído.'],['Mapa mental','Las ideas del tema y cómo se conectan, de un vistazo.'],['Pódcast','Lucía y Marcos repasan el tema contigo con voces naturales. Ideal para andando o en el bus. Puedes cambiar la velocidad.'],['Tabla','Compara autores, etapas o tipos punto por punto.']],
   tip:'Todo sale solo de tu temario. Si algo no te convence, pulsa «Rehacer».'},
@@ -3015,6 +3075,15 @@ Object.assign(ACT,{
   exDocView:b=>{V.exDocOpen=V.exDocOpen===b.dataset.id?null:b.dataset.id;render()},
   exDocExtract:b=>{const s=cur();const d=(s.examDocs||[]).find(x=>x.id===b.dataset.id);if(!d)return;if(d.items){openModal('<h3>¿Volver a sacar las indicaciones?</h3><p class="muted" style="margin:0">Se sustituirán las '+d.items+' que se sacaron de este documento (las que escribiste tú no se tocan).</p><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok">Volver a sacar</button></div>',bx=>{bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;closeModal();if(a.dataset.mact==='ok')exDocExtract(d.id)}});return}exDocExtract(d.id)},
   exDocDel:b=>{const s=cur();const d=(s.examDocs||[]).find(x=>x.id===b.dataset.id);if(!d)return;openModal('<h3>¿Quitar «'+esc(d.name)+'»?</h3><p class="muted" style="margin:0">'+(d.items?'También se quitarán las '+d.items+' indicaciones que se sacaron de él.':'Dejará de tenerse en cuenta.')+'</p><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn danger" type="button" data-mact="ok">Quitar</button></div>',bx=>{bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;closeModal();if(a.dataset.mact==='ok'){s.examDocs=s.examDocs.filter(x=>x.id!==d.id);s.examNotes=examNotesOf(s).filter(n=>n.doc!==d.id);saveSubject(s);render();toast('Documento quitado.')}}})},
+  grMode:b=>{if(!V.grDraft)return;V.grDraft.g.mode=b.dataset.m;if(b.dataset.m==='resta'&&!V.grDraft.g.wrong)V.grDraft.g.wrong=0.33;render()},
+  grSet:b=>{if(!V.grDraft)return;V.grDraft.g[b.dataset.k]=+b.dataset.v;render()},
+  grAddRow:()=>{if(!V.grDraft)return;const g=V.grDraft.g;g.rows=(g.rows&&g.rows.length?g.rows:[{a:'',n:''}]);g.rows.push({a:'',n:''});render()},
+  grDelRow:b=>{if(!V.grDraft)return;const g=V.grDraft.g;g.rows=(g.rows||[]).filter((r,i)=>i!==+b.dataset.i);render()},
+  grSave:()=>{const s=cur();if(!s||!V.grDraft)return;const g=V.grDraft.g;
+    const rows=(g.rows||[]).filter(r=>r.a!==''&&r.n!==''&&isFinite(+r.a)&&isFinite(+r.n)).map(r=>({a:+r.a,n:Math.min(10,+r.n)})).sort((x,y)=>x.a-y.a);
+    if(g.mode==='tabla'&&!rows.length){toast('Añade al menos una fila a la tabla.');return}
+    s.grading={mode:g.mode,pass:+g.pass||5,wrong:+g.wrong||0,blank:+g.blank||0,base:+g.base||0,rows,interp:!!g.interp};saveSubject(s);V.grDraft=null;render();toast('Criterio guardado. Tus simulacros se corregirán así.')},
+  blankQ:()=>{const T=V.test;if(!T)return;T.ans[T.i]={given:null,text:'',blank:true,checked:true,score:0,verdict:'En blanco'};if(T.i>=T.qs.length-1)finishTest();else{T.i++;render();window.scrollTo(0,0)}},
   exCancel:()=>{V.exEdit=null;V.exEditKind=null;render()},
   exDel:b=>{const s=cur();openModal('<h3>¿Quitar esta indicación?</h3><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn danger" type="button" data-mact="ok">Quitar</button></div>',bx=>{bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;closeModal();if(a.dataset.mact==='ok'){s.examNotes=examNotesOf(s).filter(n=>n.id!==b.dataset.id);saveSubject(s);render();toast('Indicación quitada.')}}})},
   libUpload:()=>{const s=cur();if(s&&!s.example)libUploadModal(s)},
