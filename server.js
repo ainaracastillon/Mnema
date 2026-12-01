@@ -22,7 +22,7 @@ const HAS_CLAUDE = !!ANTHROPIC_API_KEY;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
 const HAS_GEMINI = !!GEMINI_API_KEY;
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-const GEMINI = { model: process.env.GEMINI_MODEL || '', quick: process.env.GEMINI_MODEL_QUICK || '', ok: false };
+const GEMINI = { model: process.env.GEMINI_MODEL || '', quick: process.env.GEMINI_MODEL_QUICK || '', ok: false, effort: process.env.GEMINI_REASONING || 'low' };
 const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
 const CLAUDE_MODEL_QUICK = process.env.CLAUDE_MODEL_QUICK || 'claude-haiku-5-5';
 const HAS_CF = !!(CF_ACCOUNT_ID && CF_API_TOKEN);
@@ -540,6 +540,7 @@ async function runAI({ base, imgs, tier }, sink, signal) {
     const reqBody = p.kind === 'anthropic'
       ? { model: p.model, stream: true, max_tokens: maxTok, temperature: 0.4, system: SYSTEM_PROMPT, messages: msgs }
       : { model: p.model, stream: true, max_tokens: maxTok, temperature: 0.4, messages: [{ role: 'system', content: SYSTEM_PROMPT }].concat(msgs) };
+    if (p.name === 'gemini' && GEMINI.effort) reqBody.reasoning_effort = GEMINI.effort;
     let upstream; const t0 = Date.now();
     const pc = new AbortController(); if (signal) signal.addEventListener('abort', () => pc.abort());
     const firstByte = setTimeout(() => pc.abort(), imgs.length ? 60000 : 90000);
@@ -547,6 +548,12 @@ async function runAI({ base, imgs, tier }, sink, signal) {
       upstream = await fetch(p.url, { method: 'POST', signal: pc.signal, headers: reqHeaders, body: JSON.stringify(reqBody) });
     } catch (e) { clearTimeout(firstByte); if (signal && signal.aborted) return sink.end(false); lastErr = { status: 504, text: String(e && e.message) }; console.error('IA', p.name, p.model, 'sin respuesta tras', Date.now() - t0, 'ms', imgs.length ? '(' + imgs.length + ' imágenes)' : ''); continue; }
     clearTimeout(firstByte);
+    if (!upstream.ok && p.name === 'gemini' && upstream.status === 400 && reqBody.reasoning_effort) {
+      const t1 = await upstream.text().catch(() => '');
+      if (/reasoning|thinking/i.test(t1)) { console.error('Gemini no acepta reasoning_effort=' + GEMINI.effort + '; lo quito'); GEMINI.effort = ''; delete reqBody.reasoning_effort;
+        try { upstream = await fetch(p.url, { method: 'POST', signal: pc.signal, headers: reqHeaders, body: JSON.stringify(reqBody) }); } catch (e) { lastErr = { status: 504, text: String(e && e.message) }; continue; } }
+      else { lastErr = { status: 400, text: t1.slice(0, 500) }; console.error(p.name, 400, lastErr.text); continue; }
+    }
     if (!upstream.ok) { const txt = await upstream.text().catch(() => ''); lastErr = { status: upstream.status, text: txt.slice(0, 500) }; console.error(p.name, upstream.status, lastErr.text);
       if (imgs.length && (upstream.status === 404 || /model_not_found|does not exist|not support/i.test(txt))) { if (p.name === 'groq') VISION.groq = null; else VISION.cf = null; checkVision().catch(() => {}); }
       continue; }
@@ -577,7 +584,7 @@ async function runAI({ base, imgs, tier }, sink, signal) {
       }
     } catch (e) { if (!finish) finish = 'cortado'; }
     clearTimeout(idle);
-    console.log('IA', p.name, p.model, imgs.length ? imgs.length + ' imágenes' : 'texto', (Date.now() - t0) + ' ms', 'fin=' + (finish || '?'), 'max=' + maxTok, 'salida≈' + outChars + ' car.', 'entrada≈' + inChars + ' car.');
+    console.log('IA', p.name, p.model + (p.name === 'gemini' && GEMINI.effort ? ' (razonamiento ' + GEMINI.effort + ')' : ''), imgs.length ? imgs.length + ' imágenes' : 'texto', (Date.now() - t0) + ' ms', 'fin=' + (finish || '?'), 'max=' + maxTok, 'salida≈' + outChars + ' car.', 'entrada≈' + inChars + ' car.');
     return sink.end(finish === 'length' || finish === 'cortado');
   }
   const st = lastErr && lastErr.status;
