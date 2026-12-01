@@ -2081,8 +2081,29 @@ function renderTests(s){
 const DIFS=[['facil','Fácil'],['media','Media'],['dificil','Difícil'],['mixta','Mixta']];
 const DIF_HELP={facil:'Preguntas directas sobre definiciones y datos clave, con opciones fáciles de distinguir.',media:'Comprender y relacionar conceptos, con opciones parecidas entre sí.',dificil:'Casos prácticos, matices, excepciones y comparaciones, con trampas como en un examen exigente.',mixta:'Un poco de todo: preguntas fáciles, medias y difíciles mezcladas.'};
 const DIF_PROMPT={facil:'NIVEL FÁCIL: preguntas directas sobre definiciones, datos, autores y conceptos clave tal como aparecen en el temario. En tipo test, los distractores se distinguen con claridad de la respuesta correcta. Las de verdadero/falso cambian un dato evidente. Las de respuesta corta piden una definición o un dato.',media:'NIVEL MEDIO: preguntas de comprensión que obliguen a relacionar conceptos, explicar diferencias y reconocer ejemplos. En tipo test, los distractores son verosímiles y del mismo tema. Las de verdadero/falso cambian un matiz importante.',dificil:'NIVEL DIFÍCIL, como un examen exigente: aplicación a casos prácticos y situaciones nuevas, matices, excepciones, comparaciones entre autores o teorías y relaciones entre varios temas. En tipo test, los distractores son muy parecidos a la correcta (casi correctos, mezclan conceptos de otros autores o tienen un detalle falso). Las de verdadero/falso esconden trampas sutiles. Las de desarrollo exigen argumentar y relacionar.',mixta:'NIVEL MIXTO: reparte aproximadamente un tercio de preguntas fáciles (definiciones y datos), un tercio medias (comprensión y relación) y un tercio difíciles (casos prácticos, matices y trampas sutiles). Indica en cada pregunta "nivel": "facil", "media" o "dificil".'};
+/* Pregunta completa y corregible: si la IA la manda a medias (sin respuesta correcta), se descarta */
+function fixQ(q){
+  if(!q||typeof q!=='object')return null;const pregunta=String(q.pregunta||'').trim();if(pregunta.length<6)return null;
+  const tipo=String(q.tipo||'').toLowerCase().trim();q=Object.assign({},q,{pregunta,tipo});
+  if(tipo==='test'){
+    const ops=Array.isArray(q.opciones)?q.opciones.map(o=>String(o==null?'':o).trim()).filter(Boolean):[];if(ops.length<2)return null;
+    let c=q.correcta;if(typeof c==='string'){const t=c.trim();if(/^[A-Ha-h]$/.test(t))c=t.toUpperCase().charCodeAt(0)-65;else if(/^\d+$/.test(t))c=+t;else{const k=ops.findIndex(o=>norm(o)===norm(t));c=k}}
+    if(!Number.isInteger(c)||c<0||c>=ops.length)return null;q.opciones=ops;q.correcta=c;return q}
+  if(tipo==='vf'){let c=q.correcta;if(typeof c==='string'){const t=norm(c);c=['true','verdadero','v','si','sí'].includes(t)?true:['false','falso','f','no'].includes(t)?false:null}
+    if(typeof c!=='boolean')return null;q.correcta=c;return q}
+  if(tipo==='corta'||tipo==='desarrollo'){const r=String((typeof q.correcta==='string'&&q.correcta)||q.respuesta||q.explicacion||'').trim();if(r.length<3)return null;if(typeof q.correcta!=='string'||!q.correcta.trim())q.correcta=r;return q}
+  return null;
+}
+function shuffleOpts(q){if(!q||q.tipo!=='test'||!Array.isArray(q.opciones))return q;const idx=shuffle(q.opciones.map((_,i)=>i));return Object.assign({},q,{opciones:idx.map(i=>q.opciones[i]),correcta:idx.indexOf(q.correcta)})}
+function cleanTests(s){
+  if(!s||!Array.isArray(s.tests)||s._testsClean===2)return;let ch=false;
+  s.tests=s.tests.filter(t=>{if(!t.qs)return true;const keep=t.qs.map(q=>!!fixQ(q));if(keep.every(Boolean))return true;ch=true;
+    t.qs=t.qs.filter((q,i)=>keep[i]);t.ans=(t.ans||[]).filter((a,i)=>keep[i]);if(!t.qs.length)return false;
+    t.n=t.qs.length;t.score=t.ans.reduce((n,a)=>n+((a&&a.score)||0),0)/t.qs.length;if(t.nota!=null)t.nota=null;return true});
+  s._testsClean=2;if(ch)saveSubject(s);
+}
 function failedPool(s){
-  const m=new Map();(s.tests||[]).forEach(t=>{if(!t.qs)return;t.qs.forEach((q,i)=>{const k=norm(q.pregunta||'');if(!k)return;m.set(k,{q,ok:((t.ans[i]||{}).score||0)>=0.6})})});
+  cleanTests(s);const m=new Map();(s.tests||[]).forEach(t=>{if(!t.qs)return;t.qs.forEach((q,i)=>{const k=norm(q.pregunta||'');if(!k||!fixQ(q))return;m.set(k,{q,ok:((t.ans[i]||{}).score||0)>=0.6})})});
   return [...m.values()].filter(x=>!x.ok).map(x=>x.q);
 }
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -2100,6 +2121,7 @@ function missedConcepts(s){
   return Object.values(by).filter(x=>!x.ok);
 }
 function historyHtml(s){
+  cleanTests(s);
   const all=s.tests||[];const h=all.map((x,i)=>({x,i})).reverse().slice(0,V.histAll?30:8);if(!h.length)return '';
   return '<div class="panel"><h3 style="margin-bottom:6px">Tests hechos</h3>'+h.map(({x,i})=>'<div class="mrow hrow"><span class="nm">'+esc(x.label)+' <span class="faint" style="font-size:12.5px">· '+fmtDate(x.date)+'</span></span>'+mbar((x.nota!=null?x.nota/10:x.score))+'<span class="num" style="text-align:right">'+(x.nota!=null?x.nota:x.score*10).toFixed(1).replace('.',',')+'</span>'+(x.qs?'<button class="btn small ghost" type="button" data-act="reviewTest" data-i="'+i+'">Ver respuestas</button>':'<span class="faint" style="font-size:12px">—</span>')+'</div>').join('')+
     (all.length>8&&!V.histAll?'<button class="linkbtn" type="button" data-act="histAll" style="margin-top:8px">Ver todos ('+all.length+')</button>':'')+'</div>';
@@ -2146,16 +2168,22 @@ async function startTest(opts={}){
       return sm.json(P,{modelTier:'default'}).then(r=>(r&&r.preguntas)||[]).catch(e=>{if(m===1&&!groups)throw e;return []})};
     const sizes=groups?groups.map(g=>g.length):Array.from({length:m},(_,k)=>k<m-1?per:N-per*(m-1));
     const parts=await Promise.all(sizes.map((n,k)=>ask(n,k)));
-    const seen=new Set(),seenK=new Set();const all=[].concat(...parts).filter(q=>{const key=norm(q&&q.pregunta||'');const ck=norm(q&&q.concepto||'');if(!key||seen.has(key)||(ck&&seenK.has(ck)))return false;seen.add(key);if(ck)seenK.add(ck);return true});
+    const seen=new Set(),seenK=new Set();const okT=q=>{q=fixQ(q);return q&&types.includes(q.tipo)?q:null};
+    let got=[].concat(...parts).map(okT).filter(Boolean);
+    // si faltan preguntas (respuesta cortada o mal formada), una tanda más para completar
+    if(got.length<N){const miss=Math.min(per,N-got.length);try{
+      const P2=SYS+'\n\n<temario>\n'+ctx+'\n</temario>\n\nTemas:\n'+topicLine(s)+'\n\nCrea '+miss+' preguntas de examen sobre '+scope+'.\nNo repitas ninguna de estas preguntas ya hechas: '+got.map(q=>'«'+q.pregunta.slice(0,90)+'»').join('; ')+'.'+avoid+focus+'\n'+DIF_PROMPT[c.dif||'media']+'\nTipos permitidos (repártelos): '+types.map(k=>tl[k]).join(', ')+'.\nLas opciones incorrectas deben ser verosímiles y la correcta no siempre en la misma posición. Responde solo con JSON: {"preguntas":[{"tipo":"test|vf|corta|desarrollo","tema":"título exacto del tema","pregunta":"","opciones":["","","",""],"correcta":0,"explicacion":"por qué es correcta (máximo 50 palabras)","fuente":"cita literal y corta del temario","concepto":"concepto evaluado en 2 a 5 palabras"}]}. "opciones" solo en tipo test. "correcta": índice 0-3 en test; true o false en vf; la respuesta modelo en corta y desarrollo.';
+      const extra=await sm.json(P2,{modelTier:'default'});got=got.concat(((extra&&extra.preguntas)||[]).map(okT).filter(Boolean))}catch(e){}}
+    const all=got.filter(q=>{const key=norm(q&&q.pregunta||'');const ck=norm(q&&q.concepto||'');if(!key||seen.has(key)||(ck&&seenK.has(ck)))return false;seen.add(key);if(ck)seenK.add(ck);return true});
     if(!all.length)throw{message:'No llegaron preguntas válidas. Vuelve a intentarlo.'};
     const r={preguntas:all};
-    const qs=((r&&r.preguntas)||[]).filter(q=>q&&q.pregunta&&types.includes(q.tipo)&&(q.tipo!=='test'||(Array.isArray(q.opciones)&&q.opciones.length>=2))).slice(0,N);
+    const qs=((r&&r.preguntas)||[]).slice(0,N);
     if(!qs.length)throw{message:'No llegaron preguntas válidas.'};
     launchTest(shuffle(qs),label);if(V.tab!=='tests')toast('Tu test está listo: ve a Tests para hacerlo.');
   }catch(e){V.test=null;render();toast(errMsg(e))}
 }
 function launchTest(qs,label,res){
-  const c=V.testCfg;res=res||{};
+  const c=V.testCfg;res=res||{};if(!res.ans)qs=qs.map(q=>fixQ(q)||q).filter(q=>fixQ(q)).map(shuffleOpts);if(!qs.length){toast('No hay preguntas válidas para este test.');V.test=null;render();return}
   V.test={qs,i:res.i||0,ans:res.ans||qs.map(()=>null),mode:c.mode,label,start:Date.now(),endsAt:c.mode==='simulacro'?Date.now()+(res.left!=null?res.left:c.min*60000):null,done:false};
   clearInterval(V.testTimer);
   if(V.test.endsAt)V.testTimer=setInterval(()=>{const T=V.test;if(!T||T.done){clearInterval(V.testTimer);return}const left=T.endsAt-Date.now();if(left<=0){clearInterval(V.testTimer);toast('Se acabó el tiempo.');finishTest();return}const el=$('#tClock');if(el)el.textContent=fmtClock(Math.ceil(left/1000))},1000);
