@@ -11,6 +11,7 @@ const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toSt
 const GROQ_API_KEY = process.env.GROQ_API_KEY || '';
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 const GROQ_MODEL_QUICK = process.env.GROQ_MODEL_QUICK || 'llama-3.1-8b-instant';
+const GROQ_MODEL_BIG = process.env.GROQ_MODEL_BIG || 'llama-3.3-70b-versatile';
 const GROQ_VISION_MODEL = process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct';
 const CF_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || '';
 const CF_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN || '';
@@ -447,10 +448,12 @@ async function checkVision() {
 function providersFor(tier, hasImages) {
   const gModel = hasImages ? VISION.groq : tier === 'quick' ? GROQ_MODEL_QUICK : GROQ_MODEL;
   const cModel = hasImages ? VISION.cf : CF_MODEL;
-  const groq = HAS_GROQ && gModel ? { name: 'groq', url: 'https://api.groq.com/openai/v1/chat/completions', key: GROQ_API_KEY, model: gModel, maxTokens: 8000, maxChars: 380000 } : null;
+  const GURL = 'https://api.groq.com/openai/v1/chat/completions';
+  const groq = HAS_GROQ && gModel ? { name: 'groq', url: GURL, key: GROQ_API_KEY, model: gModel, maxTokens: 8000, maxChars: 380000, tpm: +(process.env.GROQ_TPM || 8000) } : null;
+  const groqBig = HAS_GROQ && !hasImages && GROQ_MODEL_BIG && GROQ_MODEL_BIG !== gModel ? { name: 'groq', url: GURL, key: GROQ_API_KEY, model: GROQ_MODEL_BIG, maxTokens: 8000, maxChars: 380000, tpm: +(process.env.GROQ_TPM_BIG || 12000) } : null;
   const cf = HAS_CF && cModel ? { name: 'cloudflare', url: `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/v1/chat/completions`, key: CF_API_TOKEN, model: cModel, maxTokens: 4096, maxChars: 300000 } : null;
   // Los modelos de Groq no leen imágenes: las fotos van a Cloudflare (Llama 4 Scout, con visión)
-  const order = [groq, cf];
+  const order = [groq, groqBig, cf];
   return order.filter(Boolean);
 }
 function fitMessages(msgs, maxChars) {
@@ -484,6 +487,14 @@ app.post('/api/ai', auth, async (req, res) => {
   for (const p of providers) {
     let msgs = base.map(m => ({ role: m.role, content: m.content }));
     msgs = fitMessages(msgs, p.maxChars);
+    let maxTok = p.maxTokens;
+    if (p.tpm) {
+      // Groq gratis limita los tokens por minuto contando también la respuesta máxima: ajustamos o pasamos al siguiente
+      const est = Math.ceil((SYSTEM_PROMPT.length + msgs.reduce((n, m) => n + String(m.content || '').length, 0)) / 3.2) + 120;
+      const budget = p.tpm - est - 150;
+      if (budget < 700) continue;
+      maxTok = Math.min(p.maxTokens, budget);
+    }
     if (imgs.length) {
       const last = msgs[msgs.length - 1];
       last.content = [{ type: 'text', text: last.content }].concat(imgs.map(i => ({ type: 'image_url', image_url: { url: `data:${i.media_type};base64,${i.data}` } })));
@@ -495,7 +506,7 @@ app.post('/api/ai', auth, async (req, res) => {
       upstream = await fetch(p.url, {
         method: 'POST', signal: pc.signal,
         headers: { 'content-type': 'application/json', authorization: 'Bearer ' + p.key },
-        body: JSON.stringify({ model: p.model, stream: true, max_tokens: p.maxTokens, temperature: 0.4, messages: [{ role: 'system', content: SYSTEM_PROMPT }].concat(msgs) })
+        body: JSON.stringify({ model: p.model, stream: true, max_tokens: maxTok, temperature: 0.4, messages: [{ role: 'system', content: SYSTEM_PROMPT }].concat(msgs) })
       });
     } catch (e) { clearTimeout(firstByte); if (ctrl.signal.aborted) return res.end(); lastErr = { status: 504, text: String(e && e.message) }; console.error('IA', p.name, p.model, 'sin respuesta tras', Date.now() - t0, 'ms', imgs.length ? '(' + imgs.length + ' imágenes)' : ''); continue; }
     clearTimeout(firstByte);
@@ -520,7 +531,7 @@ app.post('/api/ai', auth, async (req, res) => {
       }
     } catch (e) { /* cliente cerró */ }
     if (finish === 'length') res.write('\u0000TRUNCATED');
-    if (imgs.length) console.log('IA', p.name, p.model, imgs.length + ' imágenes', (Date.now() - t0) + ' ms');
+    console.log('IA', p.name, p.model, imgs.length ? imgs.length + ' imágenes' : 'texto', (Date.now() - t0) + ' ms');
     return res.end();
   }
   const st = lastErr && lastErr.status;
