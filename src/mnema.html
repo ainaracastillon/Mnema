@@ -2045,8 +2045,17 @@ async function startTest(opts={}){
     let focus='';
     if(opts.missed){focus='\nCéntrate en estos conceptos que el estudiante ha fallado (pregúntalos de otra forma):\n'+missedConcepts(s).slice(0,15).map(m=>'- '+m.concept).join('\n')}
     const scope=opts.missed?'todo el temario':scopeText(s);
-    const r=await sm.json(SYS+'\n\n<temario>\n'+contextFor(s,t)+'\n</temario>\n\nTemas:\n'+topicLine(s)+'\n\nCrea un examen de '+c.n+' preguntas sobre '+scope+'.'+focus+'\n'+DIF_PROMPT[c.dif||'media']+'\nTipos permitidos (repártelos): '+types.map(k=>tl[k]).join(', ')+'.\nLas opciones incorrectas deben ser verosímiles. Responde solo con JSON: {"preguntas":[{"tipo":"test|vf|corta|desarrollo","tema":"título exacto del tema","pregunta":"","opciones":["","","",""],"correcta":0,"explicacion":"por qué es correcta y, en tipo test, por qué fallan las otras (máximo 50 palabras)","fuente":"cita literal y corta del temario","concepto":"concepto evaluado en 2 a 5 palabras"}]}. "opciones" solo en tipo test. "correcta": índice 0-3 en test; true o false en vf; la respuesta modelo en corta y desarrollo.',{modelTier:'default'});
-    const qs=((r&&r.preguntas)||[]).filter(q=>q&&q.pregunta&&types.includes(q.tipo)&&(q.tipo!=='test'||(Array.isArray(q.opciones)&&q.opciones.length>=2)));
+    // tests largos: tandas de 10 preguntas en paralelo (salen antes y no se cortan)
+    const N=c.n,per=10,m=Math.max(1,Math.ceil(N/per));const pool=ts&&ts.length?ts:(opts.missed?[]:s.topics);
+    const ask=(n,k)=>{const sub=m>1&&pool.length>=m?pool.filter((x,ix)=>ix%m===k):null;
+      const extra=m>1?('\nEste es el lote '+(k+1)+' de '+m+(sub?': céntrate en estos temas: '+sub.map(x=>'«'+x.title+'»').join(', '):': haz preguntas distintas a las habituales, sobre otros apartados')+'.'):'';
+      const P=SYS+'\n\n<temario>\n'+contextFor(s,t)+'\n</temario>\n\nTemas:\n'+topicLine(s)+'\n\nCrea un examen de '+n+' preguntas sobre '+scope+'.'+extra+focus+'\n'+DIF_PROMPT[c.dif||'media']+'\nTipos permitidos (repártelos): '+types.map(k=>tl[k]).join(', ')+'.\nLas opciones incorrectas deben ser verosímiles. Responde solo con JSON: {"preguntas":[{"tipo":"test|vf|corta|desarrollo","tema":"título exacto del tema","pregunta":"","opciones":["","","",""],"correcta":0,"explicacion":"por qué es correcta y, en tipo test, por qué fallan las otras (máximo 50 palabras)","fuente":"cita literal y corta del temario","concepto":"concepto evaluado en 2 a 5 palabras"}]}. "opciones" solo en tipo test. "correcta": índice 0-3 en test; true o false en vf; la respuesta modelo en corta y desarrollo.';
+      return sm.json(P,{modelTier:'default'}).then(r=>(r&&r.preguntas)||[]).catch(e=>{if(m===1)throw e;return []})};
+    const sizes=Array.from({length:m},(_,k)=>k<m-1?per:N-per*(m-1));
+    const parts=await Promise.all(sizes.map((n,k)=>ask(n,k)));
+    const seen=new Set();const all=[].concat(...parts).filter(q=>{const key=norm(q&&q.pregunta||'');if(!key||seen.has(key))return false;seen.add(key);return true});
+    const r={preguntas:all};
+    const qs=((r&&r.preguntas)||[]).filter(q=>q&&q.pregunta&&types.includes(q.tipo)&&(q.tipo!=='test'||(Array.isArray(q.opciones)&&q.opciones.length>=2))).slice(0,N);
     if(!qs.length)throw{message:'No llegaron preguntas válidas.'};
     launchTest(qs,label);if(V.tab!=='tests')toast('Tu test está listo: ve a Tests para hacerlo.');
   }catch(e){V.test=null;render();toast(errMsg(e))}

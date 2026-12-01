@@ -484,8 +484,11 @@ function providersFor(tier, hasImages) {
   const cf = HAS_CF && cModel ? { name: 'cloudflare', url: `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/v1/chat/completions`, key: CF_API_TOKEN, model: cModel, maxTokens: 4096, maxChars: 300000 } : null;
   // Los modelos de Groq no leen imágenes: las fotos van a Cloudflare (Llama 4 Scout, con visión)
   const claude = HAS_CLAUDE ? { name: 'claude', kind: 'anthropic', url: 'https://api.anthropic.com/v1/messages', key: ANTHROPIC_API_KEY, model: tier === 'quick' ? CLAUDE_MODEL_QUICK : CLAUDE_MODEL, maxTokens: 12000, maxChars: 500000 } : null;
-  const gem = HAS_GEMINI && GEMINI.model ? { name: 'gemini', url: GEMINI_URL, key: GEMINI_API_KEY, model: tier === 'quick' && GEMINI.quick ? GEMINI.quick : GEMINI.model, maxTokens: 16000, maxChars: 900000 } : null;
-  const order = [claude, gem, groq, groqBig, cf];
+  const gm = tier === 'quick' && GEMINI.quick ? GEMINI.quick : GEMINI.model;
+  const gem = HAS_GEMINI && gm ? { name: 'gemini', url: GEMINI_URL, key: GEMINI_API_KEY, model: gm, maxTokens: 16000, maxChars: 900000 } : null;
+  // si el modelo principal de Gemini está saturado (503), se prueba el ligero antes de salir de Gemini
+  const gem2 = HAS_GEMINI && GEMINI.quick && GEMINI.quick !== gm ? { name: 'gemini', url: GEMINI_URL, key: GEMINI_API_KEY, model: GEMINI.quick, maxTokens: 16000, maxChars: 900000 } : null;
+  const order = [claude, gem, gem2, groq, groqBig, cf];
   return order.filter(Boolean);
 }
 function fitMessages(msgs, maxChars) {
