@@ -468,12 +468,11 @@ function fitMessages(msgs, maxChars) {
   if (typeof biggest.content === 'string') biggest.content = cut(biggest.content); else { const c = biggest.content.find(x => x.text); c.text = cut(c.text); }
   return msgs;
 }
-app.post('/api/ai', auth, async (req, res) => {
-  if (!AI_READY) return res.status(503).json({ code: 'unavailable', message: 'La IA no está configurada en el servidor (faltan las claves de Groq o Cloudflare).' });
-  if (!limit('ai:' + req.uid, 80, 3600e3)) return res.status(429).json({ code: 'rate_limited', message: 'Has hecho muchas peticiones seguidas.' });
-  const { messages, images, tier } = req.body || {};
-  if (!Array.isArray(messages) || !messages.length) return res.status(400).json({ code: 'bad_request', message: 'Faltan mensajes.' });
-  if (JSON.stringify(messages).length > 400_000) return res.status(413).json({ code: 'prompt_too_large', message: 'Demasiado texto.' });
+/* Motor de IA: prueba proveedores en orden y va entregando el texto a un «sink» (respuesta en directo o tarea en segundo plano) */
+function aiValidate(body) {
+  const { messages, images, tier } = body || {};
+  if (!Array.isArray(messages) || !messages.length) return { err: [400, { code: 'bad_request', message: 'Faltan mensajes.' }] };
+  if (JSON.stringify(messages).length > 400_000) return { err: [413, { code: 'prompt_too_large', message: 'Demasiado texto.' }] };
   const base = [];
   for (const m of messages.slice(-30)) {
     const role = m.role === 'assistant' ? 'assistant' : 'user'; const content = String(m.content || '…');
@@ -481,62 +480,102 @@ app.post('/api/ai', auth, async (req, res) => {
   }
   if (base[0].role !== 'user') base.unshift({ role: 'user', content: '…' });
   const imgs = Array.isArray(images) ? images.slice(0, 4).filter(i => i && /^image\/(png|jpeg|webp|gif)$/.test(i.media_type) && typeof i.data === 'string') : [];
+  return { base, imgs, tier };
+}
+async function runAI({ base, imgs, tier }, sink, signal) {
   const providers = providersFor(tier, imgs.length > 0);
-  const ctrl = new AbortController(); req.on('close', () => ctrl.abort());
   let lastErr = null;
   for (const p of providers) {
     let msgs = base.map(m => ({ role: m.role, content: m.content }));
     msgs = fitMessages(msgs, p.maxChars);
     let maxTok = p.maxTokens;
     if (p.tpm) {
-      // Groq gratis limita los tokens por minuto contando también la respuesta máxima: ajustamos o pasamos al siguiente
       const est = Math.ceil((SYSTEM_PROMPT.length + msgs.reduce((n, m) => n + String(m.content || '').length, 0)) / 3.2) + 120;
       const budget = p.tpm - est - 150;
-      if (budget < 700) continue;
+      if (budget < 1500) continue;
       maxTok = Math.min(p.maxTokens, budget);
     }
+    const inChars = msgs.reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : 0), 0);
     if (imgs.length) {
       const last = msgs[msgs.length - 1];
       last.content = [{ type: 'text', text: last.content }].concat(imgs.map(i => ({ type: 'image_url', image_url: { url: `data:${i.media_type};base64,${i.data}` } })));
     }
     let upstream; const t0 = Date.now();
-    const pc = new AbortController(); const onAbort = () => pc.abort(); ctrl.signal.addEventListener('abort', onAbort);
+    const pc = new AbortController(); if (signal) signal.addEventListener('abort', () => pc.abort());
     const firstByte = setTimeout(() => pc.abort(), imgs.length ? 60000 : 90000);
     try {
-      upstream = await fetch(p.url, {
-        method: 'POST', signal: pc.signal,
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + p.key },
-        body: JSON.stringify({ model: p.model, stream: true, max_tokens: maxTok, temperature: 0.4, messages: [{ role: 'system', content: SYSTEM_PROMPT }].concat(msgs) })
-      });
-    } catch (e) { clearTimeout(firstByte); if (ctrl.signal.aborted) return res.end(); lastErr = { status: 504, text: String(e && e.message) }; console.error('IA', p.name, p.model, 'sin respuesta tras', Date.now() - t0, 'ms', imgs.length ? '(' + imgs.length + ' imágenes)' : ''); continue; }
+      upstream = await fetch(p.url, { method: 'POST', signal: pc.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + p.key },
+        body: JSON.stringify({ model: p.model, stream: true, max_tokens: maxTok, temperature: 0.4, messages: [{ role: 'system', content: SYSTEM_PROMPT }].concat(msgs) }) });
+    } catch (e) { clearTimeout(firstByte); if (signal && signal.aborted) return sink.end(false); lastErr = { status: 504, text: String(e && e.message) }; console.error('IA', p.name, p.model, 'sin respuesta tras', Date.now() - t0, 'ms', imgs.length ? '(' + imgs.length + ' imágenes)' : ''); continue; }
     clearTimeout(firstByte);
     if (!upstream.ok) { const txt = await upstream.text().catch(() => ''); lastErr = { status: upstream.status, text: txt.slice(0, 500) }; console.error(p.name, upstream.status, lastErr.text);
       if (imgs.length && (upstream.status === 404 || /model_not_found|does not exist|not support/i.test(txt))) { if (p.name === 'groq') VISION.groq = null; else VISION.cf = null; checkVision().catch(() => {}); }
       continue; }
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8'); res.setHeader('Cache-Control', 'no-cache'); res.setHeader('X-Accel-Buffering', 'no'); res.setHeader('X-Mnema-Provider', p.name);
-    const reader = upstream.body.getReader(); const dec = new TextDecoder(); let buf = ''; let finish = ''; let outChars = 0; const inChars = msgs.reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : 0), 0);
+    sink.start(p.name);
+    const reader = upstream.body.getReader(); const dec = new TextDecoder(); let buf = ''; let finish = ''; let outChars = 0;
+    // si el proveedor se queda callado a mitad, cortamos para no dejar la tarea colgada
+    let idle = setTimeout(() => pc.abort(), 60000); const poke = () => { clearTimeout(idle); idle = setTimeout(() => pc.abort(), 60000); };
     try {
       outer: for (;;) {
-        const { done, value } = await reader.read(); if (done) break;
+        const { done, value } = await reader.read(); if (done) break; poke();
         buf += dec.decode(value, { stream: true });
         let i; while ((i = buf.indexOf('\n')) >= 0) {
           const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
           if (!line.startsWith('data:')) continue;
           const data = line.slice(5).trim(); if (data === '[DONE]') break outer;
           let ev; try { ev = JSON.parse(data); } catch { continue; }
-          const ch = ev.choices && ev.choices[0]; if (!ch) { if (typeof ev.response === 'string') { outChars += ev.response.length; res.write(ev.response); } continue; }
-          const t = ch.delta && typeof ch.delta.content === 'string' ? ch.delta.content : ''; if (t) { outChars += t.length; res.write(t); }
+          const ch = ev.choices && ev.choices[0]; if (!ch) { if (typeof ev.response === 'string') { outChars += ev.response.length; sink.write(ev.response); } continue; }
+          const t = ch.delta && typeof ch.delta.content === 'string' ? ch.delta.content : ''; if (t) { outChars += t.length; sink.write(t); }
           if (ch.finish_reason) finish = ch.finish_reason;
         }
       }
-    } catch (e) { /* cliente cerró */ }
-    if (finish === 'length') res.write('\u0000TRUNCATED');
+    } catch (e) { if (!finish) finish = 'cortado'; }
+    clearTimeout(idle);
     console.log('IA', p.name, p.model, imgs.length ? imgs.length + ' imágenes' : 'texto', (Date.now() - t0) + ' ms', 'fin=' + (finish || '?'), 'max=' + maxTok, 'salida≈' + outChars + ' car.', 'entrada≈' + inChars + ' car.');
-    return res.end();
+    return sink.end(finish === 'length' || finish === 'cortado');
   }
   const st = lastErr && lastErr.status;
   const code = st === 429 ? 'rate_limited' : st === 413 ? 'prompt_too_large' : 'unavailable';
-  res.status(st === 429 ? 429 : 502).json({ code, message: 'La IA devolvió un error' + (st ? ' (' + st + ')' : '') + '. Prueba de nuevo en un momento.' });
+  sink.fail(st === 429 ? 429 : 502, { code, message: 'La IA devolvió un error' + (st ? ' (' + st + ')' : '') + '. Prueba de nuevo en un momento.' });
+}
+function aiGuard(req, res) {
+  if (!AI_READY) { res.status(503).json({ code: 'unavailable', message: 'La IA no está configurada en el servidor (faltan las claves de Groq o Cloudflare).' }); return null; }
+  if (!limit('ai:' + req.uid, 120, 3600e3)) { res.status(429).json({ code: 'rate_limited', message: 'Has hecho muchas peticiones seguidas.' }); return null; }
+  const v = aiValidate(req.body); if (v.err) { res.status(v.err[0]).json(v.err[1]); return null; }
+  return v;
+}
+// En directo (texto que va llegando mientras la conexión siga abierta)
+app.post('/api/ai', auth, async (req, res) => {
+  const v = aiGuard(req, res); if (!v) return;
+  const ctrl = new AbortController(); req.on('close', () => ctrl.abort());
+  await runAI(v, {
+    start: name => { res.setHeader('Content-Type', 'text/plain; charset=utf-8'); res.setHeader('Cache-Control', 'no-cache'); res.setHeader('X-Accel-Buffering', 'no'); res.setHeader('X-Mnema-Provider', name); },
+    write: t => res.write(t),
+    end: trunc => { if (trunc) res.write('\u0000TRUNCATED'); res.end(); },
+    fail: (st, j) => res.status(st).json(j)
+  }, ctrl.signal);
+});
+// En segundo plano: el servidor termina el trabajo aunque el móvil cambie de app o pierda la conexión
+const AI_JOBS = new Map();
+setInterval(() => { const now = Date.now(); for (const [id, j] of AI_JOBS) if (now - j.at > 30 * 60e3) AI_JOBS.delete(id); }, 5 * 60e3).unref();
+app.post('/api/ai/job', auth, (req, res) => {
+  const v = aiGuard(req, res); if (!v) return;
+  const id = crypto.randomBytes(12).toString('hex');
+  const job = { uid: req.uid, at: Date.now(), status: 'running', text: '', truncated: false, error: null };
+  AI_JOBS.set(id, job);
+  runAI(v, {
+    start: () => {}, write: t => { job.text += t; },
+    end: trunc => { job.truncated = !!trunc; job.status = 'done'; },
+    fail: (st, j) => { job.status = 'error'; job.error = Object.assign({ status: st }, j); }
+  }).catch(e => { job.status = 'error'; job.error = { code: 'unavailable', message: 'La IA falló. Prueba de nuevo.' }; });
+  res.json({ id });
+});
+app.get('/api/ai/job/:id', auth, (req, res) => {
+  const job = AI_JOBS.get(req.params.id);
+  if (!job || job.uid !== req.uid) return res.status(404).json({ code: 'not_found', message: 'Esta tarea ya no existe. Vuelve a intentarlo.' });
+  const from = Math.max(0, parseInt(req.query.from, 10) || 0);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ status: job.status, text: job.text.slice(from), len: job.text.length, truncated: job.truncated, error: job.error });
 });
 
 /* voces naturales para pódcast y lectura en voz alta (Cloudflare Workers AI · Deepgram Aura 2 en español) */

@@ -100,22 +100,34 @@
       img.onerror = () => res(blob); img.src = u;
     });
   }
+  const wait = ms => new Promise(r => setTimeout(r, ms));
   async function sample(input, opts) {
     opts = opts || {};
     const messages = typeof input === 'string' ? [{ role: 'user', content: input }] : input.map(m => ({ role: m.role, content: String(m.content || '') }));
     const images = [];
     if (opts.images) { const arr = Array.from(opts.images instanceof Blob ? [opts.images] : opts.images).slice(0, 4); for (const b of arr) { const s = await shrink(b, 1600); images.push({ media_type: s.type || 'image/jpeg', data: await blobToB64(s) }); } }
-    const r = await fetch('/api/ai', { method: 'POST', credentials: 'same-origin', signal: opts.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages, images, tier: opts.modelTier || 'default' }) });
-    if (!r.ok) { let j = {}; try { j = await r.json(); } catch (e) {} if (r.status === 401) throw { code: 'not_granted', message: 'Inicia sesión para usar la IA.' }; throw { code: j.code || 'unavailable', message: j.message || ('Error ' + r.status) }; }
-    const reader = r.body.getReader(); const dec = new TextDecoder(); let text = ''; let truncated = false;
+    // La IA trabaja como tarea en el servidor: si el móvil cambia de app o se corta la conexión, al volver se recoge el resultado
+    const fail = async (r) => { let j = {}; try { j = await r.json(); } catch (e) {} if (r.status === 401) throw { code: 'not_granted', message: 'Inicia sesión para usar la IA.' }; throw { code: j.code || 'unavailable', message: j.message || ('Error ' + r.status) }; };
+    const body = JSON.stringify({ messages, images, tier: opts.modelTier || 'default' });
+    let r0 = null;
+    for (let k = 0; k < 3 && !r0; k++) { try { r0 = await fetch('/api/ai/job', { method: 'POST', credentials: 'same-origin', signal: opts.signal, headers: { 'content-type': 'application/json' }, body }); } catch (e) { if (opts.signal && opts.signal.aborted) throw e; await wait(1500); } }
+    if (!r0) throw { code: 'unavailable', message: 'Sin conexión. Vuelve a intentarlo.' };
+    if (!r0.ok) await fail(r0);
+    const { id } = await r0.json();
+    let text = ''; let misses = 0; const t0 = Date.now();
     for (;;) {
-      const { done, value } = await reader.read(); if (done) break;
-      let delta = dec.decode(value, { stream: true });
-      if (delta.includes('\u0000TRUNCATED')) { truncated = true; delta = delta.replace('\u0000TRUNCATED', ''); }
-      if (!delta) continue; text += delta;
-      if (opts.onText) try { opts.onText({ text, delta }); } catch (e) {}
+      if (opts.signal && opts.signal.aborted) throw { code: 'aborted', message: 'Cancelado.' };
+      let j = null;
+      try { const r = await fetch('/api/ai/job/' + id + '?from=' + text.length, { credentials: 'same-origin', cache: 'no-store' }); if (r.status === 404 || r.status === 401) await fail(r); if (r.ok) j = await r.json(); }
+      catch (e) { if (e && e.code) throw e; }
+      if (!j) { misses++; if (Date.now() - t0 > 12 * 60e3) throw { code: 'unavailable', message: 'La IA tardó demasiado. Vuelve a intentarlo.' }; await wait(document.hidden ? 3000 : 1500); continue; }
+      misses = 0;
+      if (j.text) { text += j.text; if (opts.onText) try { opts.onText({ text, delta: j.text }); } catch (e) {} }
+      if (j.status === 'done') return { text, truncated: !!j.truncated, modelTierApplied: opts.modelTier || 'default' };
+      if (j.status === 'error') { const er = j.error || {}; throw { code: er.code || 'unavailable', message: er.message || 'La IA devolvió un error.' }; }
+      if (Date.now() - t0 > 12 * 60e3) throw { code: 'unavailable', message: 'La IA tardó demasiado. Vuelve a intentarlo.' };
+      await wait(text ? 700 : 1200);
     }
-    return { text, truncated, modelTierApplied: opts.modelTier || 'default' };
   }
   function parseJSON(t) {
     try { return JSON.parse(t); } catch (e) {}
@@ -142,14 +154,24 @@
     }
     return undefined;
   }
+  // arreglos típicos: comillas tipográficas como delimitadores, comas sobrantes, comentarios
+  function tidyJSON(t) {
+    let x = String(t || '').replace(/```(?:json)?/g, '').replace(/[\u201C\u201D](?=\s*[:,\]}])|(?<=[{\[,:]\s*)[\u201C\u201D]/g, '"');
+    x = x.replace(/,\s*([\]}])/g, '$1').replace(/^\s*\/\/.*$/gm, '');
+    return x;
+  }
   const nonEmpty = v => v && typeof v === 'object' && Object.values(v).some(x => Array.isArray(x) ? x.length : x);
   sample.json = async function (input, opts) {
     const extra = '\n\nIMPORTANTE: tu respuesta será leída por un programa. Responde únicamente con el JSON pedido, sin texto antes ni después.';
     const inp = typeof input === 'string' ? input + extra : input.map((m, i) => i === input.length - 1 ? { role: m.role, content: m.content + extra } : m);
-    const r = await sample(inp, opts); let v = parseJSON(r.text);
-    if (v === undefined || r.truncated) { const fixed = repairJSON(r.text); if (nonEmpty(fixed)) return fixed; }
-    if (v === undefined) throw { code: 'invalid_json', message: 'Respuesta incompleta', text: r.text };
-    return v;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const r = await sample(inp, opts); let v = parseJSON(r.text);
+      if (v === undefined) v = parseJSON(tidyJSON(r.text));
+      if (v === undefined || r.truncated) { const fixed = repairJSON(tidyJSON(r.text)); if (nonEmpty(fixed)) return fixed; }
+      if (v !== undefined) return v;
+      console.warn('Mnema: JSON no válido de la IA', r.text.slice(0, 400));
+    }
+    throw { code: 'invalid_json', message: 'Respuesta incompleta' };
   };
   sample.limits = async () => ({ maxPromptBytes: 262144, images: { maxCount: 4, maxInputBytes: 12e6, mediaTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] } });
 

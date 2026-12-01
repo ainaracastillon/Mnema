@@ -2048,7 +2048,7 @@ async function startTest(opts={}){
     const r=await sm.json(SYS+'\n\n<temario>\n'+contextFor(s,t)+'\n</temario>\n\nTemas:\n'+topicLine(s)+'\n\nCrea un examen de '+c.n+' preguntas sobre '+scope+'.'+focus+'\n'+DIF_PROMPT[c.dif||'media']+'\nTipos permitidos (repártelos): '+types.map(k=>tl[k]).join(', ')+'.\nLas opciones incorrectas deben ser verosímiles. Responde solo con JSON: {"preguntas":[{"tipo":"test|vf|corta|desarrollo","tema":"título exacto del tema","pregunta":"","opciones":["","","",""],"correcta":0,"explicacion":"por qué es correcta y, en tipo test, por qué fallan las otras (máximo 50 palabras)","fuente":"cita literal y corta del temario","concepto":"concepto evaluado en 2 a 5 palabras"}]}. "opciones" solo en tipo test. "correcta": índice 0-3 en test; true o false en vf; la respuesta modelo en corta y desarrollo.',{modelTier:'default'});
     const qs=((r&&r.preguntas)||[]).filter(q=>q&&q.pregunta&&types.includes(q.tipo)&&(q.tipo!=='test'||(Array.isArray(q.opciones)&&q.opciones.length>=2)));
     if(!qs.length)throw{message:'No llegaron preguntas válidas.'};
-    launchTest(qs,label);
+    launchTest(qs,label);if(V.tab!=='tests')toast('Tu test está listo: ve a Tests para hacerlo.');
   }catch(e){V.test=null;render();toast(errMsg(e))}
 }
 function launchTest(qs,label,res){
