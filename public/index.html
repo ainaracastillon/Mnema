@@ -696,6 +696,13 @@ body.docopen{overflow:hidden}
 @media (max-width:380px){.mtop .side-brand{display:none}}
 .closebtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:600;font-size:14px;cursor:pointer;margin-left:auto}
 .closebtn:hover{border-color:var(--spark)}
+.exkinds button[aria-pressed="true"]{background:var(--c);color:#fff}
+.exsec .lsec-h{display:flex;align-items:center;gap:10px}
+.exdot{width:12px;height:12px;border-radius:50%;background:var(--c);flex-shrink:0}
+.exsec{border-left:4px solid var(--c)}
+.exrow{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.exbody{flex:1;min-width:200px;display:flex;flex-direction:column;gap:4px}
+@media (max-width:640px){.subnav[aria-label="Secciones de la asignatura"]{flex-wrap:wrap;overflow:visible;margin-inline:0;padding:0}}
 </style>
 
 <div class="shell">
@@ -966,7 +973,18 @@ function chunksOf(text,size=2200){
     while(buf.length>size*1.6){parts.push(buf.slice(0,size));buf=buf.slice(size)}}
   if(buf)parts.push(buf);return parts;
 }
-function contextFor(subj,topic,cap=140000){
+const EX_KINDS=[['entra','Entra','#17A673'],['noentra','No entra','#E5484D'],['importante','Importante','#E8A317'],['otra','Otra indicación','#6B7280']];
+function examNotesOf(s){s.examNotes=s.examNotes||[];return s.examNotes}
+function exScopeLabel(s,sc){if(!sc)return 'Toda la asignatura';const d=parseDest(sc);if(!d)return 'Toda la asignatura';if(d.topicId){const t=s.topics.find(x=>x.id===d.topicId);return t?t.title:'Tema borrado'}const b=blocksOf(s).find(x=>x.id===d.blockId);return b?b.title+' (todo el bloque)':'Bloque borrado'}
+function examHints(s,topic){
+  const ns=examNotesOf(s).filter(n=>{if(!topic||!topic.id||!n.scope)return true;const d=parseDest(n.scope);return !d||(d.topicId&&d.topicId===topic.id)||(d.blockId&&d.blockId===topic.blockId)});
+  if(!ns.length)return '';
+  const by=k=>ns.filter(n=>n.kind===k).map(n=>'- '+(n.scope?'['+exScopeLabel(s,n.scope)+'] ':'')+n.text).join('\n');
+  const part=(k,t)=>{const x=by(k);return x?t+':\n'+x+'\n':''};
+  return '<indicaciones_de_la_profesora>\nLa profesora ha dado estas indicaciones sobre el examen. Tenlas SIEMPRE en cuenta: céntrate en lo que ENTRA, NO preguntes, NO resumas y NO crees tarjetas de lo que NO ENTRA, y da prioridad a lo IMPORTANTE.\n'+part('entra','ENTRA')+part('noentra','NO ENTRA')+part('importante','IMPORTANTE')+part('otra','OTRAS INDICACIONES')+'</indicaciones_de_la_profesora>\n\n';
+}
+function contextFor(subj,topic,cap=140000){const h=examHints(subj,topic);return h+contextForRaw(subj,topic,cap-h.length)}
+function contextForRaw(subj,topic,cap=140000){
   const mats=subj.__mats||materialsOf(subj.id);
   if(!mats.length)return subj.topics.map(t=>'## '+t.title+'\n'+(t.summary||'')+'\n'+subj.cards.filter(c=>c.topicId===t.id&&c.type!=='img').map(c=>'- '+c.q+' → '+c.a).join('\n')).join('\n\n').slice(0,cap);
   if(topic&&topic.id){
@@ -974,7 +992,7 @@ function contextFor(subj,topic,cap=140000){
     if(own.length||blk.length){const first=own.concat(blk).map(m=>'### '+m.name+'\n'+m.text).join('\n\n');
       if(first.length>=cap*0.5)return first.slice(0,cap);
       const rest=mats.filter(m=>!own.includes(m)&&!blk.includes(m)&&!m.topicId);
-      return (first+(rest.length?'\n\n'+contextFor(Object.assign({},subj,{__mats:rest}),Object.assign({},topic,{id:null}),cap-first.length):'')).slice(0,cap)}
+      return (first+(rest.length?'\n\n'+contextForRaw(Object.assign({},subj,{__mats:rest}),Object.assign({},topic,{id:null}),cap-first.length):'')).slice(0,cap)}
   }
   let full=mats.map(m=>'### '+m.name+'\n'+m.text).join('\n\n');
   if(full.length<=cap||!topic)return full.slice(0,cap);
@@ -1111,7 +1129,7 @@ function closeTarget(){
   const s=cur();
   if(V.tab==='tests'&&V.test)return 'tests';
   if(V.tab==='tarjetas'&&(V.review||V.game))return 'tarjetas';
-  if(V.tab==='temario'&&V.subjView==='detail'){if(V.readMat||V.openTopic)return 'fold';if(V.subjTab==='biblioteca')return 'temarioTab';return 'list'}
+  if(V.tab==='temario'&&V.subjView==='detail'){if(V.readMat||V.openTopic)return 'fold';if(V.subjTab==='biblioteca'||V.subjTab==='examen')return 'temarioTab';return 'list'}
   if(V.tab==='cuenta'&&V.manSec)return 'manual';
   if(['tests','tarjetas','tutor','progreso'].includes(V.tab))return s?'contenido':'hoy';
   if(V.tab==='hoy')return null;
@@ -1251,14 +1269,30 @@ function focoMin(){return S.meta.pomoFoco||25}function descMin(){return S.meta.p
 function setPomo(mode){const p=V.pomo;clearInterval(p.t);p.running=false;p.mode=mode;p.total=p.left=(mode==='foco'?focoMin():descMin())*60}
 
 /* ----- TEMARIO ----- */
+function renderExamen(s){
+  const ns=examNotesOf(s);const d=V.exDraft||(V.exDraft={kind:'entra',text:'',scope:''});const ed=V.exEdit&&ns.find(n=>n.id===V.exEdit);
+  const days=s.examDate?daysBetween(today(),s.examDate):null;const ek=ed?(V.exEditKind||ed.kind):d.kind;
+  const intro='<div class="panel stack"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><span class="eyebrow">Indicaciones de la profesora</span><h2 class="sec" style="margin:2px 0 4px">Lo que entra y lo que no</h2><p class="muted" style="margin:0">Apunta aquí lo que diga la profesora sobre el examen. Mnema lo tiene en cuenta en <b>tests, tarjetas, resúmenes, mapas, pódcast y tutor</b>: se centra en lo que entra, no te pregunta lo que no entra y da prioridad a lo importante.</p></div>'+(s.examDate?'<span class="chip spark">Examen '+esc(fmtDate(s.examDate))+(days!=null&&days>=0?' · '+(days===0?'hoy':'en '+days+' día'+(days===1?'':'s')):'')+'</span>':'<button class="btn small ghost" type="button" data-act="editSubject" data-sid="'+esc(s.id)+'">Poner fecha del examen</button>')+'</div></div>';
+  const form=s.example?'':'<div class="panel stack exform"><h3 style="margin:0">'+(ed?'Editar indicación':'Nueva indicación')+'</h3>'+
+    '<div class="seg exkinds" role="group" aria-label="Tipo">'+EX_KINDS.map(([k,l,c])=>'<button type="button" data-act="exKind" data-k="'+k+'" style="--c:'+c+'" aria-pressed="'+(ek===k)+'">'+l+'</button>').join('')+'</div>'+
+    '<label class="lbl" for="exText">Qué ha dicho<textarea id="exText" rows="3" placeholder="'+({entra:'Ej.: Entran las teorías de Kuhn y Popper, sobre todo la comparación',noentra:'Ej.: Del tema 3 no entran los porcentajes',importante:'Ej.: Saber definir paradigma con sus características',otra:'Ej.: Habrá una pregunta de desarrollo y 20 tipo test'})[ek]+'">'+esc(ed?ed.text:d.text)+'</textarea></label>'+
+    '<label class="lbl" for="exScope">De qué parte<select id="exScope"><option value="">Toda la asignatura</option>'+destOptions(s,ed?ed.scope||'':d.scope)+'</select></label>'+
+    '<div class="row" style="justify-content:flex-end">'+(ed?'<button class="btn ghost" type="button" data-act="exCancel">Cancelar</button>':'')+'<button class="btn" type="button" data-act="exSave">'+(ed?'Guardar cambios':'Añadir indicación')+'</button></div></div>';
+  const list=ns.length?EX_KINDS.map(([k,l,c])=>{const xs=ns.filter(n=>n.kind===k);if(!xs.length)return '';
+    return '<section class="panel lsec exsec" style="--c:'+c+'"><div class="lsec-h"><span class="exdot" aria-hidden="true"></span><h3>'+l+' <span class="faint" style="font-weight:500;font-size:14px">· '+xs.length+'</span></h3></div>'+
+      xs.map(n=>'<div class="exrow"><div class="exbody"><p style="margin:0">'+esc(n.text).replace(/\n/g,'<br>')+'</p><small class="faint">'+esc(exScopeLabel(s,n.scope))+' · '+esc(fmtDate(n.date))+'</small></div>'+(s.example?'':'<span class="row" style="gap:6px"><button class="btn small ghost" type="button" data-act="exEditBtn" data-id="'+n.id+'">Editar</button><button class="btn small danger" type="button" data-act="exDel" data-id="'+n.id+'">Quitar</button></span>')+'</div>').join('')+'</section>'}).join(''):
+    '<div class="panel empty"><p class="muted" style="margin:0">Todavía no has apuntado ninguna indicación.</p></div>';
+  return intro+form+list;
+}
 function renderTemario(s){
   const mats=materialsOf(s.id);const groups=groupMats(mats);
   const st=V.status;
   const statusHtml=st?'<div class="status'+(st.err?' err':'')+'" role="status">'+(st.err?'':'<span class="spin"></span>')+esc(st.msg)+'</div>':'';
-  const tab=V.subjTab==='biblioteca'?'biblioteca':'temario';
-  const nav='<nav class="subnav" aria-label="Secciones de la asignatura"><button type="button" data-act="subjTab" data-v="temario" aria-pressed="'+(tab==='temario')+'">Temario · '+s.topics.length+' tema'+(s.topics.length===1?'':'s')+'</button><button type="button" data-act="subjTab" data-v="biblioteca" aria-pressed="'+(tab==='biblioteca')+'">Biblioteca · '+groups.length+' archivo'+(groups.length===1?'':'s')+'</button></nav>';
+  const tab=V.subjTab==='biblioteca'?'biblioteca':V.subjTab==='examen'?'examen':'temario';const nEx=examNotesOf(s).length;
+  const nav='<nav class="subnav" aria-label="Secciones de la asignatura"><button type="button" data-act="subjTab" data-v="temario" aria-pressed="'+(tab==='temario')+'">Temario · '+s.topics.length+' tema'+(s.topics.length===1?'':'s')+'</button><button type="button" data-act="subjTab" data-v="biblioteca" aria-pressed="'+(tab==='biblioteca')+'">Biblioteca · '+groups.length+' archivo'+(groups.length===1?'':'s')+'</button><button type="button" data-act="subjTab" data-v="examen" aria-pressed="'+(tab==='examen')+'">Examen'+(nEx?' · '+nEx+' indicaci'+(nEx===1?'ón':'ones'):'')+'</button></nav>';
   const rm=V.readMat&&mats.find(m=>m.id===V.readMat);
   if(tab==='biblioteca')return '<div class="stack">'+exampleBanner(s)+nav+statusHtml+renderBiblioteca(s,groups)+(rm?readerPanel(rm):'')+'</div>';
+  if(tab==='examen')return '<div class="stack">'+exampleBanner(s)+nav+renderExamen(s)+'</div>';
   const withPdf=s.topics.filter(t=>t.notes).length;
   const head='<div class="row" style="justify-content:space-between"><div><h2 class="sec">Temario</h2><p class="muted" style="margin:2px 0 0;font-size:14px">'+(blocksOf(s).length?blocksOf(s).length+' bloque'+(blocksOf(s).length===1?'':'s')+' · ':'')+s.topics.length+' tema'+(s.topics.length===1?'':'s')+'</p></div><div class="row">'+
 
@@ -1936,8 +1970,8 @@ function renderTests(s){
   const missed=missedConcepts(s);
   const types=[['test','Tipo test'],['vf','Verdadero / falso'],['corta','Respuesta corta'],['desarrollo','Desarrollo']];
   if(!s.topics.length)return '<div class="stack">'+exampleBanner(s)+'<div class="panel empty"><h2 class="sec">Primero, tu temario</h2><p class="muted">Sube y analiza tu temario para que Mnema pueda hacerte tests de cada tema.</p><button class="btn" type="button" data-act="go" data-tab="temario">Ir a la asignatura</button></div></div>';
-  const pool=failedPool(s);
-  return '<div class="stack">'+exampleBanner(s)+draftPanel(s)+
+  const pool=failedPool(s);const nEx=examNotesOf(s).length;
+  return '<div class="stack">'+exampleBanner(s)+draftPanel(s)+(nEx?'<div class="banner"><span class="chip spark">Examen</span><span class="t">Las preguntas tienen en cuenta '+nEx+' indicaci'+(nEx===1?'ón':'ones')+' de la profesora (lo que entra y lo que no).</span><button class="btn small ghost" type="button" data-act="goExamen">Ver</button></div>':'')+
   '<div class="panel stack"><h2 class="sec">Nuevo test</h2>'+
   scopePicker(s,'De qué temas salen las preguntas')+'<label class="lbl" for="tN" style="max-width:220px">Número de preguntas<select id="tN">'+[5,10,15,20,30].map(n=>'<option'+(c.n===n?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'+
   '<div class="stack" style="gap:6px"><span class="lbl">Tipos de pregunta</span><div class="checks">'+types.map(([k,l])=>'<label class="check" for="ty_'+k+'"><input type="checkbox" id="ty_'+k+'" data-ty="'+k+'"'+(c.types[k]?' checked':'')+'>'+l+'</label>').join('')+'</div></div>'+
@@ -2395,7 +2429,7 @@ const MANUAL=[
  {id:'hoy',icon:'hoy',color:'#0EA5B7',title:'Hoy: tu plan del día',desc:'Qué estudiar hoy y cómo vas.',
   items:[['Plan de hoy','Las tareas que más te ayudan ahora: repasar tarjetas, leer un resumen o hacer un test. Empieza por arriba.'],['Tu semana','Reparte los temas hasta el examen y se reajusta cada día según lo que peor llevas. Los dos últimos días toca simulacro.'],['Racha y dominio','Los días seguidos que has estudiado y cuánto dominas la asignatura.'],['Pomodoro','Bloques de concentración y descanso. Cambia su duración en Mi cuenta › Preferencias.']]},
  {id:'asignaturas',icon:'folder',color:'#F08A24',title:'Asignaturas y carpetas',desc:'Organiza todo como en tu mochila.',
-  items:[['Carpetas','Agrupa tus asignaturas por curso, trimestre u oposición con **+ Nueva carpeta**. Puedes renombrarlas, plegarlas o eliminarlas.'],['Editar una asignatura','Pulsa **Editar** para cambiar el nombre, la fecha del examen, el color o moverla a otra carpeta.'],['Asignatura › Bloque › Tema','Cada asignatura se divide en **temas**, y los temas se pueden agrupar en **bloques** (opcional). Los archivos se suben **dentro de un tema** o, si valen para varios temas, **en el bloque** con «Subir archivos» (sin clasificarlos en un tema).'],['Biblioteca','En cada asignatura, la pestaña **Biblioteca** reúne los archivos que tú has subido: abrir el original, leer y subrayar, renombrar, mover a otro tema, reemplazar o quitar.'],['Cambiar de asignatura','Usa el selector de arriba del menú (o de la barra superior en el móvil).']]},
+  items:[['Carpetas','Agrupa tus asignaturas por curso, trimestre u oposición con **+ Nueva carpeta**. Puedes renombrarlas, plegarlas o eliminarlas.'],['Editar una asignatura','Pulsa **Editar** para cambiar el nombre, la fecha del examen, el color o moverla a otra carpeta.'],['Asignatura › Bloque › Tema','Cada asignatura se divide en **temas**, y los temas se pueden agrupar en **bloques** (opcional). Los archivos se suben **dentro de un tema** o, si valen para varios temas, **en el bloque** con «Subir archivos» (sin clasificarlos en un tema).'],['Indicaciones del examen','En cada asignatura, la pestaña **Examen** guarda lo que diga la profesora: qué **entra**, qué **no entra**, qué es **importante** y otras indicaciones, de toda la asignatura o de un tema o bloque. Mnema lo tiene en cuenta en tests, tarjetas, resúmenes, mapas, pódcast y tutor.'],['Biblioteca','En cada asignatura, la pestaña **Biblioteca** reúne los archivos que tú has subido: abrir el original, leer y subrayar, renombrar, mover a otro tema, reemplazar o quitar.'],['Cambiar de asignatura','Usa el selector de arriba del menú (o de la barra superior en el móvil).']]},
  {id:'temas',icon:'book',color:'#8B5CF6',title:'Resúmenes, mapas, pódcast y tablas',desc:'Cuatro formas de estudiar cada tema.',
   items:[['Resumen','Lo esencial del tema, con los conceptos clave ==resaltados==. Puedes escucharlo en voz alta y marcarlo como leído.'],['Mapa mental','Las ideas del tema y cómo se conectan, de un vistazo.'],['Pódcast','Lucía y Marcos repasan el tema contigo con voces naturales. Ideal para andando o en el bus. Puedes cambiar la velocidad.'],['Tabla','Compara autores, etapas o tipos punto por punto.']],
   tip:'Todo sale solo de tu temario. Si algo no te convence, pulsa «Rehacer».'},
@@ -2925,7 +2959,17 @@ Object.assign(ACT,{
     if(!s.example){if(v==='resumen'&&!t.summary)summarize(t.id);}}
 });
 Object.assign(ACT,{
+  goExamen:()=>{const s=cur();if(!s)return;V.subjTab='examen';openSubject(s.id);window.scrollTo(0,0)},
   subjTab:b=>{V.subjTab=b.dataset.v;V.readMat=null;render()},
+  exKind:b=>{const s=cur();const t=$('#exText');const sc=$('#exScope');const ed=V.exEdit&&examNotesOf(s).find(n=>n.id===V.exEdit);if(ed){V.exEditKind=b.dataset.k}else{V.exDraft={kind:b.dataset.k,text:t?t.value:'',scope:sc?sc.value:''}}render()},
+  exSave:()=>{const s=cur();const text=$('#exText').value.trim();if(!text){toast('Escribe la indicación.');return}const scope=$('#exScope').value||'';
+    const ns=examNotesOf(s);const ed=V.exEdit&&ns.find(n=>n.id===V.exEdit);
+    if(ed){ed.text=text.slice(0,2000);ed.scope=scope;if(V.exEditKind)ed.kind=V.exEditKind;V.exEditKind=null;V.exEdit=null;toast('Indicación guardada.')}
+    else{const k=(V.exDraft&&V.exDraft.kind)||'entra';ns.push({id:rid(),kind:k,text:text.slice(0,2000),scope,date:today()});V.exDraft={kind:k,text:'',scope};toast('Indicación añadida. Mnema la tendrá en cuenta.')}
+    saveSubject(s);render()},
+  exEditBtn:b=>{V.exEdit=b.dataset.id;V.exEditKind=null;render();const f=$('#exText');if(f){f.focus();f.scrollIntoView({block:'center',behavior:'smooth'})}},
+  exCancel:()=>{V.exEdit=null;V.exEditKind=null;render()},
+  exDel:b=>{const s=cur();openModal('<h3>¿Quitar esta indicación?</h3><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn danger" type="button" data-mact="ok">Quitar</button></div>',bx=>{bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;closeModal();if(a.dataset.mact==='ok'){s.examNotes=examNotesOf(s).filter(n=>n.id!==b.dataset.id);saveSubject(s);render();toast('Indicación quitada.')}}})},
   libUpload:()=>{const s=cur();if(s&&!s.example)libUploadModal(s)},
   libTopic:b=>{V.subjTab='biblioteca';V.openTopic=b.dataset.id;render();window.scrollTo(0,0)}
 });
