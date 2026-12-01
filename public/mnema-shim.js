@@ -258,7 +258,7 @@
       (reg ? '<label class="lbl" for="aUser">Nombre de usuario<input type="text" id="aUser" autocomplete="username" required minlength="3" maxlength="30" placeholder="sin espacios"></label>' +
              '<label class="lbl" for="aMail">Correo<input type="email" id="aMail" autocomplete="email" required placeholder="tu@correo.com"></label>'
            : '<label class="lbl" for="aUser">Usuario o correo<input type="text" id="aUser" autocomplete="username" required></label>') +
-      '<label class="lbl" for="aPass">Contraseña<input type="password" id="aPass" autocomplete="' + (reg ? 'new-password' : 'current-password') + '" required minlength="6"></label>' +
+      '<label class="lbl" for="aPass">Contraseña<input type="password" id="aPass" autocomplete="' + (reg ? 'new-password' : 'current-password') + '" required' + (reg ? ' minlength="6"' : '') + '></label>' +
       '<p id="authErr" class="status err" hidden></p>' +
       '<button type="submit" class="btn">' + (reg ? 'Crear cuenta' : 'Entrar') + '</button>' +
       '<p class="muted" style="margin:0;font-size:14px;text-align:center">' + (reg ? '¿Ya tienes cuenta? ' : '¿Aún no tienes cuenta? ') + '<button type="button" class="btn small ghost" id="authSwap">' + (reg ? 'Inicia sesión' : 'Créala gratis') + '</button></p>' +
