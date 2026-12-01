@@ -18,7 +18,8 @@ App de estudio que trabaja con **tu propio temario**: subes PDF, Word, texto o f
 | --- | --- |
 | `DATABASE_URL` | Conexión a Postgres (Neon). Las tablas se crean solas al arrancar. |
 | `SESSION_SECRET` | Firma de las sesiones. |
-| `GROQ_API_KEY` | Clave de Groq. Modelo principal de texto. |
+| `ANTHROPIC_API_KEY` | Clave de la API de Claude (console.anthropic.com). Si está puesta, Claude es la IA principal (texto e imágenes). Modelo con `CLAUDE_MODEL` (por defecto `claude-sonnet-5-5`). |
+| `GROQ_API_KEY` | Clave de Groq. Respaldo de texto. |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Cloudflare Workers AI: lectura de fotos y PDF escaneados, y respaldo. El token necesita permiso «Workers AI». |
 | `GROQ_MODEL`, `GROQ_MODEL_QUICK`, `CLOUDFLARE_MODEL` | Opcionales, para cambiar de modelo. |
 

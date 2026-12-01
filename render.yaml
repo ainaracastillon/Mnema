@@ -14,6 +14,8 @@ services:
         sync: false
       - key: SESSION_SECRET
         generateValue: true
+      - key: ANTHROPIC_API_KEY
+        sync: false
       - key: GROQ_API_KEY
         sync: false
       - key: CLOUDFLARE_ACCOUNT_ID

@@ -17,8 +17,12 @@ const CF_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || '';
 const CF_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN || '';
 const CF_MODEL = process.env.CLOUDFLARE_MODEL || '@cf/meta/llama-4-scout-17b-16e-instruct';
 const HAS_GROQ = !!GROQ_API_KEY;
+const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
+const HAS_CLAUDE = !!ANTHROPIC_API_KEY;
+const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+const CLAUDE_MODEL_QUICK = process.env.CLAUDE_MODEL_QUICK || 'claude-haiku-5-5';
 const HAS_CF = !!(CF_ACCOUNT_ID && CF_API_TOKEN);
-const AI_READY = HAS_GROQ || HAS_CF;
+const AI_READY = HAS_CLAUDE || HAS_GROQ || HAS_CF;
 
 if (!DATABASE_URL) { console.error('Falta DATABASE_URL'); process.exit(1); }
 if (!process.env.SESSION_SECRET) console.warn('Aviso: SESSION_SECRET no está definido; las sesiones se cerrarán al reiniciar.');
@@ -258,7 +262,7 @@ app.get('/api/admin/stats', auth, async (req, res) => {
     },
     messagesOpen: await n('SELECT count(*) AS n FROM messages WHERE resolved_at IS NULL'),
     signupsPerDay: perDay,
-    system: { database: 'PostgreSQL (Neon)', ai: [HAS_GROQ ? 'Groq' : null, HAS_CF ? 'Cloudflare Workers AI' : null].filter(Boolean), node: process.version, uptimeS: Math.round(process.uptime()) }
+    system: { database: 'PostgreSQL (Neon)', ai: [HAS_CLAUDE ? 'Claude (' + CLAUDE_MODEL + ')' : null, HAS_GROQ ? 'Groq' : null, HAS_CF ? 'Cloudflare Workers AI' : null].filter(Boolean), node: process.version, uptimeS: Math.round(process.uptime()) }
   });
 });
 app.get('/api/admin/users', auth, async (req, res) => {
@@ -443,7 +447,13 @@ async function checkVision() {
       if (await visionWorks(url, CF_API_TOKEN, m)) { VISION.cf = m; break; }
   }
   VISION.checked = true;
-  console.log('Lectura de imágenes: groq=' + (VISION.groq || 'no') + ' · cloudflare=' + (VISION.cf || 'no'));
+  console.log('Lectura de imágenes: ' + (HAS_CLAUDE ? 'claude=' + CLAUDE_MODEL + ' · ' : '') + 'groq=' + (VISION.groq || 'no') + ' · cloudflare=' + (VISION.cf || 'no'));
+  if (HAS_CLAUDE) {
+    try {
+      const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: AbortSignal.timeout(25000), headers: { 'content-type': 'application/json', 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 5, messages: [{ role: 'user', content: 'Di OK' }] }) });
+      console.log(r.ok ? 'Claude OK: ' + CLAUDE_MODEL : 'Claude NO responde (' + r.status + '): ' + (await r.text().catch(() => '')).slice(0, 200));
+    } catch (e) { console.error('Claude NO responde:', String(e && e.message)); }
+  }
 }
 function providersFor(tier, hasImages) {
   const gModel = hasImages ? VISION.groq : tier === 'quick' ? GROQ_MODEL_QUICK : GROQ_MODEL;
@@ -453,7 +463,8 @@ function providersFor(tier, hasImages) {
   const groqBig = HAS_GROQ && !hasImages && GROQ_MODEL_BIG && GROQ_MODEL_BIG !== gModel ? { name: 'groq', url: GURL, key: GROQ_API_KEY, model: GROQ_MODEL_BIG, maxTokens: 8000, maxChars: 380000, tpm: +(process.env.GROQ_TPM_BIG || 12000) } : null;
   const cf = HAS_CF && cModel ? { name: 'cloudflare', url: `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/v1/chat/completions`, key: CF_API_TOKEN, model: cModel, maxTokens: 4096, maxChars: 300000 } : null;
   // Los modelos de Groq no leen imágenes: las fotos van a Cloudflare (Llama 4 Scout, con visión)
-  const order = [groq, groqBig, cf];
+  const claude = HAS_CLAUDE ? { name: 'claude', kind: 'anthropic', url: 'https://api.anthropic.com/v1/messages', key: ANTHROPIC_API_KEY, model: tier === 'quick' ? CLAUDE_MODEL_QUICK : CLAUDE_MODEL, maxTokens: 12000, maxChars: 500000 } : null;
+  const order = [claude, groq, groqBig, cf];
   return order.filter(Boolean);
 }
 function fitMessages(msgs, maxChars) {
@@ -498,14 +509,21 @@ async function runAI({ base, imgs, tier }, sink, signal) {
     const inChars = msgs.reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : 0), 0);
     if (imgs.length) {
       const last = msgs[msgs.length - 1];
-      last.content = [{ type: 'text', text: last.content }].concat(imgs.map(i => ({ type: 'image_url', image_url: { url: `data:${i.media_type};base64,${i.data}` } })));
+      last.content = p.kind === 'anthropic'
+        ? imgs.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.media_type, data: i.data } })).concat([{ type: 'text', text: last.content }])
+        : [{ type: 'text', text: last.content }].concat(imgs.map(i => ({ type: 'image_url', image_url: { url: `data:${i.media_type};base64,${i.data}` } })));
     }
+    const reqHeaders = p.kind === 'anthropic'
+      ? { 'content-type': 'application/json', 'x-api-key': p.key, 'anthropic-version': '2023-06-01' }
+      : { 'content-type': 'application/json', authorization: 'Bearer ' + p.key };
+    const reqBody = p.kind === 'anthropic'
+      ? { model: p.model, stream: true, max_tokens: maxTok, temperature: 0.4, system: SYSTEM_PROMPT, messages: msgs }
+      : { model: p.model, stream: true, max_tokens: maxTok, temperature: 0.4, messages: [{ role: 'system', content: SYSTEM_PROMPT }].concat(msgs) };
     let upstream; const t0 = Date.now();
     const pc = new AbortController(); if (signal) signal.addEventListener('abort', () => pc.abort());
     const firstByte = setTimeout(() => pc.abort(), imgs.length ? 60000 : 90000);
     try {
-      upstream = await fetch(p.url, { method: 'POST', signal: pc.signal, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + p.key },
-        body: JSON.stringify({ model: p.model, stream: true, max_tokens: maxTok, temperature: 0.4, messages: [{ role: 'system', content: SYSTEM_PROMPT }].concat(msgs) }) });
+      upstream = await fetch(p.url, { method: 'POST', signal: pc.signal, headers: reqHeaders, body: JSON.stringify(reqBody) });
     } catch (e) { clearTimeout(firstByte); if (signal && signal.aborted) return sink.end(false); lastErr = { status: 504, text: String(e && e.message) }; console.error('IA', p.name, p.model, 'sin respuesta tras', Date.now() - t0, 'ms', imgs.length ? '(' + imgs.length + ' imágenes)' : ''); continue; }
     clearTimeout(firstByte);
     if (!upstream.ok) { const txt = await upstream.text().catch(() => ''); lastErr = { status: upstream.status, text: txt.slice(0, 500) }; console.error(p.name, upstream.status, lastErr.text);
@@ -524,6 +542,13 @@ async function runAI({ base, imgs, tier }, sink, signal) {
           if (!line.startsWith('data:')) continue;
           const data = line.slice(5).trim(); if (data === '[DONE]') break outer;
           let ev; try { ev = JSON.parse(data); } catch { continue; }
+          if (p.kind === 'anthropic') {
+            if (ev.type === 'content_block_delta' && ev.delta && typeof ev.delta.text === 'string') { outChars += ev.delta.text.length; sink.write(ev.delta.text); }
+            else if (ev.type === 'message_delta' && ev.delta && ev.delta.stop_reason) finish = ev.delta.stop_reason === 'max_tokens' ? 'length' : ev.delta.stop_reason;
+            else if (ev.type === 'message_stop') break outer;
+            else if (ev.type === 'error') { finish = 'cortado'; break outer; }
+            continue;
+          }
           const ch = ev.choices && ev.choices[0]; if (!ch) { if (typeof ev.response === 'string') { outChars += ev.response.length; sink.write(ev.response); } continue; }
           const t = ch.delta && typeof ch.delta.content === 'string' ? ch.delta.content : ''; if (t) { outChars += t.length; sink.write(t); }
           if (ch.finish_reason) finish = ch.finish_reason;
