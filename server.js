@@ -19,10 +19,14 @@ const CF_MODEL = process.env.CLOUDFLARE_MODEL || '@cf/meta/llama-4-scout-17b-16e
 const HAS_GROQ = !!GROQ_API_KEY;
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
 const HAS_CLAUDE = !!ANTHROPIC_API_KEY;
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const HAS_GEMINI = !!GEMINI_API_KEY;
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+const GEMINI = { model: process.env.GEMINI_MODEL || '', quick: process.env.GEMINI_MODEL_QUICK || '', ok: false };
 const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
 const CLAUDE_MODEL_QUICK = process.env.CLAUDE_MODEL_QUICK || 'claude-haiku-5-5';
 const HAS_CF = !!(CF_ACCOUNT_ID && CF_API_TOKEN);
-const AI_READY = HAS_CLAUDE || HAS_GROQ || HAS_CF;
+const AI_READY = HAS_CLAUDE || HAS_GEMINI || HAS_GROQ || HAS_CF;
 
 if (!DATABASE_URL) { console.error('Falta DATABASE_URL'); process.exit(1); }
 if (!process.env.SESSION_SECRET) console.warn('Aviso: SESSION_SECRET no está definido; las sesiones se cerrarán al reiniciar.');
@@ -262,7 +266,7 @@ app.get('/api/admin/stats', auth, async (req, res) => {
     },
     messagesOpen: await n('SELECT count(*) AS n FROM messages WHERE resolved_at IS NULL'),
     signupsPerDay: perDay,
-    system: { database: 'PostgreSQL (Neon)', ai: [HAS_CLAUDE ? 'Claude (' + CLAUDE_MODEL + ')' : null, HAS_GROQ ? 'Groq' : null, HAS_CF ? 'Cloudflare Workers AI' : null].filter(Boolean), node: process.version, uptimeS: Math.round(process.uptime()) }
+    system: { database: 'PostgreSQL (Neon)', ai: [HAS_CLAUDE ? 'Claude (' + CLAUDE_MODEL + ')' : null, HAS_GEMINI ? 'Gemini (' + (GEMINI.model || 'buscando modelo') + ')' : null, HAS_GROQ ? 'Groq' : null, HAS_CF ? 'Cloudflare Workers AI' : null].filter(Boolean), node: process.version, uptimeS: Math.round(process.uptime()) }
   });
 });
 app.get('/api/admin/users', auth, async (req, res) => {
@@ -431,6 +435,22 @@ async function visionWorks(url, key, model) {
     return true;
   } catch (e) { console.error('visión', model, String(e && e.message)); return false; }
 }
+async function checkGemini() {
+  if (!HAS_GEMINI) return;
+  try {
+    let ids = [];
+    try { const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/models', { headers: { authorization: 'Bearer ' + GEMINI_API_KEY }, signal: AbortSignal.timeout(20000) }); const j = await r.json(); ids = (j.data || []).map(m => String(m.id || '').replace(/^models\//, '')); } catch (e) {}
+    const ver = id => { const m = id.match(/gemini-(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : 0; };
+    const bad = /(image|tts|audio|live|embed|veo|imagen|thinking|exp|learnlm|robotics|computer)/i;
+    const flash = ids.filter(id => /^gemini-[\d.]+-flash(-\d+)?$/i.test(id) || (/^gemini-[\d.]+-flash/i.test(id) && !/lite/i.test(id) && !bad.test(id) && !/preview/i.test(id))).sort((a, b) => ver(b) - ver(a));
+    const lite = ids.filter(id => /flash-lite/i.test(id) && !bad.test(id) && !/preview/i.test(id)).sort((a, b) => ver(b) - ver(a));
+    const cands = [GEMINI.model].concat(flash, ids.filter(id => /^gemini-.*flash/i.test(id) && !bad.test(id)).sort((a, b) => ver(b) - ver(a))).filter((x, i, a) => x && a.indexOf(x) === i);
+    for (const m of cands.slice(0, 6)) if (await visionWorks(GEMINI_URL, GEMINI_API_KEY, m)) { GEMINI.model = m; GEMINI.ok = true; break; }
+    if (!GEMINI.quick) GEMINI.quick = lite[0] || GEMINI.model;
+    console.log(GEMINI.ok ? 'Gemini OK: ' + GEMINI.model + ' (rápido: ' + GEMINI.quick + ')' : 'Gemini NO responde. Modelos vistos: ' + ids.slice(0, 15).join(', '));
+    if (!GEMINI.ok) GEMINI.model = '';
+  } catch (e) { console.error('Gemini', String(e && e.message)); GEMINI.model = ''; }
+}
 async function checkVision() {
   if (HAS_GROQ) {
     let ids = [];
@@ -464,7 +484,8 @@ function providersFor(tier, hasImages) {
   const cf = HAS_CF && cModel ? { name: 'cloudflare', url: `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/v1/chat/completions`, key: CF_API_TOKEN, model: cModel, maxTokens: 4096, maxChars: 300000 } : null;
   // Los modelos de Groq no leen imágenes: las fotos van a Cloudflare (Llama 4 Scout, con visión)
   const claude = HAS_CLAUDE ? { name: 'claude', kind: 'anthropic', url: 'https://api.anthropic.com/v1/messages', key: ANTHROPIC_API_KEY, model: tier === 'quick' ? CLAUDE_MODEL_QUICK : CLAUDE_MODEL, maxTokens: 12000, maxChars: 500000 } : null;
-  const order = [claude, groq, groqBig, cf];
+  const gem = HAS_GEMINI && GEMINI.model ? { name: 'gemini', url: GEMINI_URL, key: GEMINI_API_KEY, model: tier === 'quick' && GEMINI.quick ? GEMINI.quick : GEMINI.model, maxTokens: 16000, maxChars: 900000 } : null;
+  const order = [claude, gem, groq, groqBig, cf];
   return order.filter(Boolean);
 }
 function fitMessages(msgs, maxChars) {
@@ -648,6 +669,7 @@ app.use((err, req, res, next) => { if (!err.expose) console.error(err); if (res.
 
 migrate().then(() => app.listen(PORT, () => {
   console.log('Mnema escuchando en ' + PORT);
+  checkGemini().catch(() => {});
   checkVision().catch(e => console.error('visión', e));
   if (HAS_CF) cfTTS('Prueba de voz de Mnema.', TTS_VOICES.A).then(o => console.log('Voces naturales OK: ' + o.mime + ' ' + o.data.length + ' bytes')).catch(e => console.error('Voces naturales NO disponibles: ' + e.message));
 })).catch(e => { console.error('No se pudo preparar la base de datos', e); process.exit(1); });
