@@ -2036,7 +2036,7 @@ async function startTest(opts={}){
     let bank=s.quizBank.filter(q=>types.includes(q.tipo)&&(!ts||ts.some(x=>norm(q.tema)===norm(x.title))));
     if(opts.missed){const ms=missedConcepts(s).map(m=>norm(m.concept));bank=s.quizBank.filter(q=>ms.some(m=>norm(q.concepto).includes(m)||m.includes(norm(q.concepto))));if(!bank.length)bank=s.quizBank}
     if(!bank.length)bank=s.quizBank;
-    launchTest(bank.slice(0,c.n),label);return;
+    launchTest(shuffle(bank).slice(0,c.n),label);return;
   }
   V.test={loading:true,qs:[]};render();
   try{
@@ -2073,7 +2073,7 @@ async function startTest(opts={}){
     const r={preguntas:all};
     const qs=((r&&r.preguntas)||[]).filter(q=>q&&q.pregunta&&types.includes(q.tipo)&&(q.tipo!=='test'||(Array.isArray(q.opciones)&&q.opciones.length>=2))).slice(0,N);
     if(!qs.length)throw{message:'No llegaron preguntas válidas.'};
-    launchTest(qs,label);if(V.tab!=='tests')toast('Tu test está listo: ve a Tests para hacerlo.');
+    launchTest(shuffle(qs),label);if(V.tab!=='tests')toast('Tu test está listo: ve a Tests para hacerlo.');
   }catch(e){V.test=null;render();toast(errMsg(e))}
 }
 function launchTest(qs,label,res){
