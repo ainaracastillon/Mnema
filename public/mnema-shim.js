@@ -124,11 +124,31 @@
     if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e) {} }
     return undefined;
   }
+  // Recupera lo aprovechable de un JSON cortado: cierra lo que quedó abierto tras el último elemento completo
+  function repairJSON(t) {
+    const a = t.search(/[\[{]/); if (a < 0) return undefined;
+    const stack = []; const cands = []; let inStr = false, esc = false;
+    for (let i = a; i < t.length; i++) {
+      const ch = t[i];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true;
+      else if (ch === '{' || ch === '[') stack.push(ch);
+      else if (ch === '}' || ch === ']') { stack.pop(); if (stack.length) cands.push([i + 1, stack.slice()]); else cands.push([i + 1, []]); }
+    }
+    for (let k = cands.length - 1, n = 0; k >= 0 && n < 80; k--, n++) {
+      const [end, st] = cands[k];
+      const close = st.slice().reverse().map(c => c === '{' ? '}' : ']').join('');
+      try { return JSON.parse(t.slice(a, end) + close); } catch (e) {}
+    }
+    return undefined;
+  }
+  const nonEmpty = v => v && typeof v === 'object' && Object.values(v).some(x => Array.isArray(x) ? x.length : x);
   sample.json = async function (input, opts) {
     const extra = '\n\nIMPORTANTE: tu respuesta será leída por un programa. Responde únicamente con el JSON pedido, sin texto antes ni después.';
     const inp = typeof input === 'string' ? input + extra : input.map((m, i) => i === input.length - 1 ? { role: m.role, content: m.content + extra } : m);
-    const r = await sample(inp, opts); const v = parseJSON(r.text);
-    if (v === undefined || r.truncated) throw { code: 'invalid_json', message: 'Respuesta incompleta', text: r.text };
+    const r = await sample(inp, opts); let v = parseJSON(r.text);
+    if (v === undefined || r.truncated) { const fixed = repairJSON(r.text); if (nonEmpty(fixed)) return fixed; }
+    if (v === undefined) throw { code: 'invalid_json', message: 'Respuesta incompleta', text: r.text };
     return v;
   };
   sample.limits = async () => ({ maxPromptBytes: 262144, images: { maxCount: 4, maxInputBytes: 12e6, mediaTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] } });

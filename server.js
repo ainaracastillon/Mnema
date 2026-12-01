@@ -514,7 +514,7 @@ app.post('/api/ai', auth, async (req, res) => {
       if (imgs.length && (upstream.status === 404 || /model_not_found|does not exist|not support/i.test(txt))) { if (p.name === 'groq') VISION.groq = null; else VISION.cf = null; checkVision().catch(() => {}); }
       continue; }
     res.setHeader('Content-Type', 'text/plain; charset=utf-8'); res.setHeader('Cache-Control', 'no-cache'); res.setHeader('X-Accel-Buffering', 'no'); res.setHeader('X-Mnema-Provider', p.name);
-    const reader = upstream.body.getReader(); const dec = new TextDecoder(); let buf = ''; let finish = '';
+    const reader = upstream.body.getReader(); const dec = new TextDecoder(); let buf = ''; let finish = ''; let outChars = 0; const inChars = msgs.reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : 0), 0);
     try {
       outer: for (;;) {
         const { done, value } = await reader.read(); if (done) break;
@@ -524,14 +524,14 @@ app.post('/api/ai', auth, async (req, res) => {
           if (!line.startsWith('data:')) continue;
           const data = line.slice(5).trim(); if (data === '[DONE]') break outer;
           let ev; try { ev = JSON.parse(data); } catch { continue; }
-          const ch = ev.choices && ev.choices[0]; if (!ch) { if (typeof ev.response === 'string') res.write(ev.response); continue; }
-          const t = ch.delta && typeof ch.delta.content === 'string' ? ch.delta.content : ''; if (t) res.write(t);
+          const ch = ev.choices && ev.choices[0]; if (!ch) { if (typeof ev.response === 'string') { outChars += ev.response.length; res.write(ev.response); } continue; }
+          const t = ch.delta && typeof ch.delta.content === 'string' ? ch.delta.content : ''; if (t) { outChars += t.length; res.write(t); }
           if (ch.finish_reason) finish = ch.finish_reason;
         }
       }
     } catch (e) { /* cliente cerró */ }
     if (finish === 'length') res.write('\u0000TRUNCATED');
-    console.log('IA', p.name, p.model, imgs.length ? imgs.length + ' imágenes' : 'texto', (Date.now() - t0) + ' ms');
+    console.log('IA', p.name, p.model, imgs.length ? imgs.length + ' imágenes' : 'texto', (Date.now() - t0) + ' ms', 'fin=' + (finish || '?'), 'max=' + maxTok, 'salida≈' + outChars + ' car.', 'entrada≈' + inChars + ' car.');
     return res.end();
   }
   const st = lastErr && lastErr.status;
