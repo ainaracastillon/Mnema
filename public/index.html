@@ -3045,12 +3045,10 @@ function renderAsignaturas(){
     const body=closed?'':(list.length?'<div class="sgrid">'+list.map(subjCard).join('')+'</div>':'<p class="muted" style="margin:0;padding:6px 2px">Esta carpeta está vacía. Crea una asignatura aquí o mueve una existente desde «Editar».</p>');
     return '<section class="folder'+(f?'':' nofolder')+'">'+head+body+'</section>';
   };
-  const out=[];const act=all.filter(s=>!s.passed),done=all.filter(s=>s.passed);
-  fs.slice().sort((a,b)=>a.name.localeCompare(b.name,'es')).forEach(f=>out.push(groupHtml(f,act.filter(s=>s.folderId===f.id))));
-  const loose=act.filter(s=>!s.folderId||!fs.some(f=>f.id===s.folderId));
-  if(loose.length||!fs.length)out.push(groupHtml(null,loose));
-  if(done.length){const closed=!!collapsed.__passed;const avg=done.filter(s=>s.passed.grade!=null);const media=avg.length?avg.reduce((n,s)=>n+ +s.passed.grade,0)/avg.length:null;
-    out.push('<section class="folder"><div class="fhead"><button class="fhead-t" type="button" data-act="toggleFolder" data-fid="__passed" aria-expanded="'+(!closed)+'"><span style="font-size:18px">✓</span><b>Superadas</b><span class="chip good">'+done.length+'</span>'+(media!=null?'<span class="faint" style="font-size:13.5px">Media '+String(+media.toFixed(2)).replace('.',',')+'</span>':'')+'</button></div>'+(closed?'':'<div class="sgrid">'+done.sort((a,b)=>a.name.localeCompare(b.name,'es')).map(subjCard).join('')+'</div>')+'</section>')}
+  const out=[];const ord=l=>l.slice().sort((a,b)=>(a.passed?1:0)-(b.passed?1:0));
+  fs.slice().sort((a,b)=>a.name.localeCompare(b.name,'es')).forEach(f=>out.push(groupHtml(f,ord(all.filter(s=>s.folderId===f.id)))));
+  const loose=all.filter(s=>!s.folderId||!fs.some(f=>f.id===s.folderId));
+  if(loose.length||!fs.length)out.push(groupHtml(null,ord(loose)));
   return bar+out.join('');
 }
 function folderSelect(sel){const fs=folders();return '<label class="lbl" for="mFolder">Carpeta<select id="mFolder"><option value="">Sin carpeta</option>'+fs.map(f=>'<option value="'+f.id+'"'+(sel===f.id?' selected':'')+'>'+esc(f.name)+'</option>').join('')+'<option value="__new">＋ Nueva carpeta…</option></select></label>'}
@@ -3063,7 +3061,7 @@ function wireSubjectForm(b){
 const newFolderInput='<label class="lbl" id="mNewFolderWrap" for="mNewFolder" hidden>Nombre de la carpeta nueva<input type="text" id="mNewFolder" maxlength="60" placeholder="Ej.: 2.º de Bachillerato"></label>';
 function editSubjectModal(s){
   openModal('<h3>Editar asignatura</h3><label class="lbl" for="mName">Nombre<input type="text" id="mName" maxlength="80" value="'+esc(s.name)+'"></label><label class="lbl" for="mDate">Fecha del examen<input type="date" id="mDate" value="'+esc(s.examDate||'')+'"></label>'+folderSelect(s.folderId||'')+newFolderInput+colorPicker(subjColor(s))+
-    '<div class="stack" style="gap:8px;padding:12px;border-radius:12px;background:var(--surface-2)"><label class="check" for="mPassed"><input type="checkbox" id="mPassed"'+(s.passed?' checked':'')+'> Asignatura superada</label><label class="lbl" for="mGrade" style="margin:0">Nota final (opcional)<input type="text" id="mGrade" inputmode="decimal" maxlength="5" placeholder="Por ejemplo 8,5" value="'+esc(s.passed&&s.passed.grade!=null?s.passed.grade:'')+'" style="max-width:160px"></label><span class="faint" style="font-size:13px">Las asignaturas superadas no salen en el desplegable ni en Inicio, pero las sigues teniendo en Asignaturas.</span></div>'+
+    '<div class="stack" style="gap:8px;padding:12px;border-radius:12px;background:var(--surface-2)"><label class="check" for="mPassed"><input type="checkbox" id="mPassed"'+(s.passed?' checked':'')+'> Asignatura superada</label><label class="lbl" for="mGrade" style="margin:0">Nota final (opcional)<input type="text" id="mGrade" inputmode="decimal" maxlength="5" placeholder="Por ejemplo 8,5" value="'+esc(s.passed&&s.passed.grade!=null?s.passed.grade:'')+'" style="max-width:160px"></label><span class="faint" style="font-size:13px">Las asignaturas superadas no salen en el desplegable ni en Inicio; siguen en su carpeta, al final.</span></div>'+
     '<div class="row" style="justify-content:space-between"><button class="btn small danger" type="button" data-mact="del">Eliminar asignatura</button><div class="row"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok">Guardar</button></div></div>',b=>{
     wireSubjectForm(b);
     b.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;const k=a.dataset.mact;
@@ -3086,7 +3084,7 @@ Object.assign(ACT,{
   openSubject:b=>openSubject(b.dataset.sid),
   backToList:()=>{V.subjView='list';V.readMat=null;render();window.scrollTo(0,0)},
   passSubject:b=>{const s=S.subjects[b.dataset.sid];if(!s)return;
-    openModal('<h3>¡Enhorabuena! 🎉</h3><p class="muted" style="margin:0">Marca «'+esc(s.name)+'» como superada. Dejará de salir en el desplegable y en Inicio, y la tendrás en «Superadas».</p><label class="lbl" for="mPassGrade">Nota final (opcional)<input type="text" id="mPassGrade" inputmode="decimal" maxlength="5" placeholder="Por ejemplo 8,5" style="max-width:160px"></label><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok">Marcar como superada</button></div>',bx=>{
+    openModal('<h3>¡Enhorabuena! 🎉</h3><p class="muted" style="margin:0">Marca «'+esc(s.name)+'» como superada. Dejará de salir en el desplegable y en Inicio; seguirá en su carpeta, al final.</p><label class="lbl" for="mPassGrade">Nota final (opcional)<input type="text" id="mPassGrade" inputmode="decimal" maxlength="5" placeholder="Por ejemplo 8,5" style="max-width:160px"></label><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok">Marcar como superada</button></div>',bx=>{
       const go=()=>{const gv=String($('#mPassGrade').value||'').trim().replace(',','.');let g=null;if(gv!==''){g=+gv;if(!isFinite(g)||g<0||g>10){toast('Pon una nota entre 0 y 10, o déjala vacía.');return}}
         s.passed={grade:g,date:today()};saveSubject(s);closeModal();render();toast('«'+s.name+'» superada'+(g!=null?' con un '+String(g).replace('.',','):'')+'.')};
       bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;if(a.dataset.mact==='cancel')return closeModal();go()};
