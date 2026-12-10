@@ -3125,26 +3125,35 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout
 /* superadministradora: enviar una asignatura a otra cuenta */
 async function shareSubjectModal(opts){
   // opts: {to:user} (desde el panel) o {from:me, sid} (desde la asignatura)
-  const me=V.me;let users=null,fromUser=opts.from||me,subs=null;
+  const me=V.me;let users=null,fromUser=opts.from||me,subs=null,toSubs=null,toId=opts.to?opts.to.id:null;
+  const has=sid=>{if(!toSubs)return null;const f=toSubs.find(x=>x.origin&&x.origin.user===fromUser.id&&x.origin.sid===sid);if(f)return {kind:'shared',name:f.name};const g=toSubs.find(x=>x.sid===sid);return g?{kind:'copy',name:g.name}:null};
   const draw=()=>{
     const toSel=opts.to?'<p class="muted" style="margin:0">Para <b>'+esc(opts.to.displayName||opts.to.username)+'</b> (@'+esc(opts.to.username)+')</p>':
-      '<label class="lbl" for="shTo">Cuenta que la recibe<select id="shTo">'+(users?users.filter(u=>u.id!==me.id).map(u=>'<option value="'+esc(u.id)+'">'+esc((u.displayName||u.username)+' · @'+u.username)+'</option>').join(''):'<option>Cargando…</option>')+'</select></label>';
+      '<label class="lbl" for="shTo">Cuenta que la recibe<select id="shTo">'+(users?users.filter(u=>u.id!==me.id).map(u=>'<option value="'+esc(u.id)+'"'+(u.id===toId?' selected':'')+'>'+esc((u.displayName||u.username)+' · @'+u.username)+'</option>').join(''):'<option>Cargando…</option>')+'</select></label>';
     const fromSel=opts.sid?'':'<label class="lbl" for="shFrom">De la cuenta<select id="shFrom">'+(users?[me].concat(users.filter(u=>u.id!==me.id&&(!opts.to||u.id!==opts.to.id))).map(u=>'<option value="'+esc(u.id)+'"'+(u.id===fromUser.id?' selected':'')+'>'+esc(u.id===me.id?'Mi cuenta':(u.displayName||u.username)+' · @'+u.username)+'</option>').join(''):'<option>Mi cuenta</option>')+'</select></label>'+
-      '<label class="lbl" for="shSid">Asignatura<select id="shSid">'+(subs?subs.map(x=>'<option value="'+esc(x.sid)+'">'+esc(x.name)+(x.passed?' (superada)':'')+'</option>').join(''):'<option>Cargando…</option>')+'</select></label>';
-    return '<h3>'+(opts.sid?'Enviar «'+esc(S.subjects[opts.sid].name)+'» a otra cuenta':'Añadir asignatura')+'</h3>'+toSel+fromSel+
+      '<label class="lbl" for="shSid">Asignatura<select id="shSid">'+(subs?(()=>{let picked=false;return subs.map(x=>{const h=has(x.sid);const off=h&&h.kind==='shared';const sel=!off&&!picked;if(sel)picked=true;return '<option value="'+esc(x.sid)+'"'+(off?' disabled':'')+(sel?' selected':'')+'>'+esc(x.name)+(x.passed?' (superada)':'')+(h?(h.kind==='shared'?' — ya se la has añadido':' — ya tiene una copia anterior'):'')+'</option>'}).join('')})():'<option>Cargando…</option>')+'</select></label>';
+    let note='';
+    if(opts.sid&&toSubs){const h=has(opts.sid);if(h)note='<div class="status '+(h.kind==='shared'?'err':'')+'">'+(h.kind==='shared'?'Esta cuenta ya tiene esta asignatura (se la añadiste antes). Recibe tus novedades automáticamente.':'Esta cuenta ya tiene una copia anterior de esta asignatura («'+esc(h.name)+'»). Si la envías, le aparecerá como una asignatura nueva que sí recibirá tus novedades.')+'</div>'}
+    const already=toSubs&&toSubs.length?'<div class="stack" style="gap:4px"><span class="lbl">Asignaturas que ya tiene</span>'+toSubs.map(x=>'<span style="font-size:14px">· '+esc(x.name)+(x.origin?' <span class="chip" style="font-size:11.5px">compartida por '+esc(x.origin.owner||'otra cuenta')+'</span>':'')+'</span>').join('')+'</div>':(toSubs?'<p class="faint" style="margin:0;font-size:13.5px">Esta cuenta aún no tiene asignaturas.</p>':'');
+    const blocked=opts.sid&&toSubs&&(has(opts.sid)||{}).kind==='shared';
+    return '<h3>'+(opts.sid?'Enviar «'+esc(S.subjects[opts.sid].name)+'» a otra cuenta':'Añadir asignatura')+'</h3>'+toSel+already+fromSel+note+
       '<p class="faint" style="margin:0;font-size:13.5px">Recibe una copia con el temario, los archivos, las tarjetas y el banco de preguntas, sin tus notas ni tus tests. Es independiente: lo que haga no te afecta. Cuando añadas contenido nuevo a la original, se le irá añadiendo sin cambiar nada de lo suyo.</p>'+
-      '<div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok">Enviar</button></div>';
+      '<div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok"'+(blocked?' disabled':'')+'>Enviar</button></div>';
   };
+  const loadTo=async()=>{toSubs=null;reopen();if(!toId)return;toSubs=await ADM().userSubjects(toId).catch(()=>[]);reopen()};
   const handler=b=>{b.onclick=async e=>{const a=e.target.closest('[data-mact]');if(!a||a.disabled)return;if(a.dataset.mact==='cancel')return closeModal();
-      const to=opts.to?opts.to.id:($('#shTo')||{}).value;const from=opts.sid?me.id:($('#shFrom')||{}).value;const sid=opts.sid||($('#shSid')||{}).value;
+      const to=toId;const from=opts.sid?me.id:($('#shFrom')||{}).value;const sid=opts.sid||($('#shSid')||{}).value;
       if(!to||!sid||!from){toast('Elige la cuenta y la asignatura.');return}
+      const h=has(sid);if(h&&h.kind==='shared'){toast('Esa cuenta ya tiene esta asignatura.');return}
       a.disabled=true;try{const r=await ADM().share(from,sid,to);closeModal();try{admReset()}catch(_){}toast('Asignatura enviada'+(r&&r.questions?' con '+r.questions+' preguntas del banco':'')+'.');render()}catch(err){a.disabled=false;toast(err.message||'No se pudo enviar.')}};
-    b.onchange=async e=>{if(e.target.id==='shFrom'){fromUser=(users||[]).concat([me]).find(u=>u.id===e.target.value)||me;subs=null;reopen();subs=await ADM().userSubjects(fromUser.id).catch(()=>[]);reopen()}}};
+    b.onchange=async e=>{if(e.target.id==='shFrom'){fromUser=(users||[]).concat([me]).find(u=>u.id===e.target.value)||me;subs=null;reopen();subs=await ADM().userSubjects(fromUser.id).catch(()=>[]);reopen()}
+      else if(e.target.id==='shTo'){toId=e.target.value;loadTo()}}};
   const reopen=()=>openModal(draw(),handler);
   reopen();
   try{users=await ADM().users('','all')}catch(e){users=[]}
+  if(!toId&&users){const f=users.find(u=>u.id!==me.id);toId=f?f.id:null}
   if(!opts.sid){subs=await ADM().userSubjects(fromUser.id).catch(()=>[])}
-  reopen();
+  await loadTo();
 }
 /* superadministradora: crear o editar una cuenta */
 function admUserForm(u){
