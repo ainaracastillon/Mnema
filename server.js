@@ -704,6 +704,129 @@ app.post('/api/tts', auth, async (req, res) => {
   res.setHeader('Content-Type', out.mime); res.setHeader('Cache-Control', 'private, max-age=31536000'); res.end(out.data);
 });
 
+/* ---- material de clase (carpeta de Drive compartida con enlace) ---- */
+let bankCache = null;
+const BANK_ROOT = process.env.BANK_FOLDER_ID || '1Fo3tPob2mVsvAFsDeBQLGQ4WqoITyS7X';
+async function bankManifest() {
+  if (bankCache && Date.now() - bankCache.t < 600000) return bankCache.v;
+  const r = await pool.query("SELECT value FROM settings WHERE key='bank:manifest'");
+  const v = (r.rows[0] && r.rows[0].value && r.rows[0].value.sets) || [];
+  bankCache = { t: Date.now(), v, files: new Map(v.flatMap(s => s.files.map(f => [f.id, f]))) };
+  return v;
+}
+/* lee la carpeta compartida de Drive (vista pública incrustada) y arma el índice de material */
+const decodeHtml = (t) => String(t).replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/´/g, "'").trim();
+async function driveList(folderId) {
+  const r = await fetch('https://drive.google.com/embeddedfolderview?id=' + encodeURIComponent(folderId), { signal: AbortSignal.timeout(30000), headers: { 'accept-language': 'es' } });
+  if (!r.ok) throw new Error('Drive ' + r.status);
+  const html = await r.text(); const out = [];
+  const re = /<div class="flip-entry" id="entry-([^"]+)"[\s\S]*?<a href="([^"]+)"[\s\S]*?<div class="flip-entry-title">([\s\S]*?)<\/div>/g; let m;
+  while ((m = re.exec(html))) out.push({ id: m[1], folder: /\/folders\//.test(m[2]), n: decodeHtml(m[3]) });
+  return out;
+}
+function bankKind(n, lang) {
+  const x = n.toLowerCase().normalize('NFC');
+  if (/\.(mp3|m4a|wav|ogg)$/.test(x) || /^audio/.test(x) || /audio/.test(x) && !/\.pdf$/.test(x)) return 'audio';
+  if (lang === 'fr') {
+    if (/compréhension de l'oral|compréhension orale|compréhension de la oral/.test(x)) return 'co';
+    if (/corrig|transcription/.test(x)) return 'key';
+    if (/compréhension de l'écrit|compréhension écrite|compréhension des écrits/.test(x)) return 'ce';
+    if (/production écrite|courrier|courriel|essai|article agence/.test(x)) return 'pe';
+    if (/point de vue|interaction|entretien|épreuve individuelle/.test(x)) return 'po';
+    if (/épreuve/.test(x) && /collective/.test(x)) return 'exam';
+    return null;
+  }
+  if (/answer/.test(x)) return 'key';
+  if (/ - rue/.test(x)) return 'ruoe';
+  if (/ - listening/.test(x)) return 'listening';
+  if (/ - writing/.test(x)) return 'writing';
+  if (/speaking/.test(x)) return 'speaking';
+  return null;
+}
+async function crawlBank() {
+  const sets = []; let calls = 0;
+  async function walk(id, path) {
+    if (++calls > 200 || path.length > 6) return;
+    const items = await driveList(id);
+    const top = path[0] || '';
+    const lang = /^fran/i.test(top) ? 'fr' : /^engl|^ingl/i.test(top) ? 'en' : null;
+    const lvl = (path.join(' ').match(/\b(A1|A2|B1|B2|C1|C2)\b/) || [])[1] || (lang === 'fr' ? 'B1' : 'B2');
+    const files = lang ? items.filter(i => !i.folder).map(i => ({ id: i.id, n: i.n, k: bankKind(i.n, lang) })).filter(f => f.k) : [];
+    if (files.some(f => f.k !== 'audio' && f.k !== 'key')) sets.push({ id, lang, level: lvl, title: path[path.length - 1] || '', files: files.sort((a, b) => a.n.localeCompare(b.n)) });
+    for (const f of items.filter(i => i.folder)) await walk(f.id, path.concat(f.n));
+  }
+  await walk(BANK_ROOT, []);
+  return sets;
+}
+async function refreshBank(force) {
+  const r = await pool.query("SELECT updated_at FROM settings WHERE key='bank:manifest'");
+  if (!force && r.rows[0] && Date.now() - new Date(r.rows[0].updated_at).getTime() < 12 * 3600e3) return null;
+  const sets = await crawlBank();
+  if (!sets.length) throw new Error('no se encontró material (¿la carpeta está compartida con enlace?)');
+  await pool.query('INSERT INTO settings (key, value, updated_at) VALUES ($1,$2,now()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()', ['bank:manifest', { sets }]);
+  bankCache = null;
+  console.log('Material de clase: ' + sets.length + ' bloques, ' + sets.reduce((n, s) => n + s.files.length, 0) + ' archivos');
+  return sets;
+}
+app.post('/api/admin/bank/refresh', auth, async (req, res) => { requireAdmin(req); const sets = await refreshBank(true); res.json({ sets: sets.length, files: sets.reduce((n, s) => n + s.files.length, 0) }); });
+async function bankAllowed(req) { const f = await featuresFor(req.user); if (!f.idiomas) throw new HttpError(403, 'Esta sección no está activada para tu cuenta.'); }
+app.get('/api/bank', auth, async (req, res) => {
+  await bankAllowed(req); const sets = await bankManifest();
+  const lang = String(req.query.lang || ''), level = String(req.query.level || '');
+  res.json(sets.filter(s => (!lang || s.lang === lang) && (!level || s.level === level)));
+});
+app.get('/api/bank/file/:id', auth, async (req, res) => {
+  await bankAllowed(req); await bankManifest();
+  const f = bankCache.files.get(req.params.id); if (!f) throw new HttpError(404, 'Ese archivo no está en el material.');
+  const headers = {}; if (req.headers.range) headers.range = req.headers.range;
+  const r = await fetch('https://drive.usercontent.google.com/download?id=' + encodeURIComponent(f.id) + '&export=download&confirm=t', { headers, redirect: 'follow', signal: AbortSignal.timeout(120000) });
+  if (!r.ok && r.status !== 206) { console.error('Drive ' + f.id + ' ' + r.status); throw new HttpError(502, 'No se pudo traer el archivo de Drive.'); }
+  const ct = String(r.headers.get('content-type') || '');
+  if (/text\/html/.test(ct)) { console.error('Drive ' + f.id + ' devolvió HTML (¿no está compartido?)'); throw new HttpError(502, 'Drive no deja descargar el archivo: revisa que la carpeta esté compartida con enlace.'); }
+  const mime = f.k === 'audio' ? 'audio/mpeg' : /\.pdf$/i.test(f.n) ? 'application/pdf' : /\.odt$/i.test(f.n) ? 'application/vnd.oasis.opendocument.text' : (ct || 'application/octet-stream');
+  res.status(r.status); res.setHeader('Content-Type', mime); res.setHeader('Cache-Control', 'private, max-age=86400'); res.setHeader('Accept-Ranges', 'bytes');
+  for (const h of ['content-length', 'content-range']) { const v = r.headers.get(h); if (v) res.setHeader(h, v); }
+  const reader = r.body.getReader();
+  req.on('close', () => { try { reader.cancel(); } catch (e) {} });
+  for (;;) { const { done, value } = await reader.read(); if (done) break; if (!res.write(Buffer.from(value))) await new Promise(ok => res.once('drain', ok)); }
+  res.end();
+});
+/* ejercicios ya convertidos de un archivo del material (se comparten entre usuarios con acceso) */
+app.get('/api/bank/ex/:key', auth, async (req, res) => {
+  await bankAllowed(req); const k = String(req.params.key).replace(/[^A-Za-z0-9_\-:]/g, '').slice(0, 120);
+  const r = await pool.query('SELECT value FROM settings WHERE key=$1', ['bankex:' + k]); res.json(r.rows[0] ? r.rows[0].value : null);
+});
+app.put('/api/bank/ex/:key', auth, async (req, res) => {
+  await bankAllowed(req); const k = String(req.params.key).replace(/[^A-Za-z0-9_\-:]/g, '').slice(0, 120);
+  const body = req.body; if (!body || typeof body !== 'object' || JSON.stringify(body).length > 600000) throw new HttpError(400, 'Ejercicio no válido.');
+  await pool.query('INSERT INTO settings (key, value, updated_at) VALUES ($1,$2,now()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()', ['bankex:' + k, body]);
+  res.json({ ok: true });
+});
+
+/* Listening: un fragmento de diálogo (1 o 2 voces) leído por Gemini; se guarda en caché */
+const GEM_VOICES = new Set(['Kore','Puck','Aoede','Charon','Leda','Orus','Zephyr','Fenrir','Callirrhoe','Autonoe','Enceladus','Iapetus','Umbriel','Algieba','Despina','Erinome','Algenib','Rasalgethi','Laomedeia','Achernar','Alnilam','Schedar','Gacrux','Pulcherrima','Achird','Zubenelgenubi','Vindemiatrix','Sadachbia','Sadaltager','Sulafat']);
+app.post('/api/tts/dialogue', auth, async (req, res) => {
+  if (!HAS_GEMINI) return res.status(503).json({ code: 'unavailable' });
+  const lang = req.body.lang === 'fr' ? 'fr' : 'en';
+  const lines = (Array.isArray(req.body.lines) ? req.body.lines : []).slice(0, 60).map(l => ({ s: String(l.speaker || 'A').replace(/[^A-Za-z0-9]/g, '').slice(0, 12) || 'A', v: GEM_VOICES.has(l.voice) ? l.voice : 'Kore', t: String(l.text || '').replace(/\s+/g, ' ').trim().slice(0, 1500) })).filter(l => l.t);
+  if (!lines.length) return res.status(400).json({ code: 'bad_request' });
+  const names = [...new Set(lines.map(l => l.s))];
+  if (names.length > 2) return res.status(400).json({ code: 'too_many_speakers' });
+  const level = String(req.body.level || '').replace(/[^A-C12]/g, '').slice(0, 2);
+  // solo el texto a leer: cualquier indicación añadida la lee en voz alta
+  const text = names.length > 1 ? lines.map(l => l.s + ': ' + l.t).join('\n') : lines.map(l => l.t).join(' ');
+  const voices = names.map(n => ({ speaker: n, voice: lines.find(l => l.s === n).v }));
+  const key = crypto.createHash('sha256').update('gem-dialogue|' + JSON.stringify(voices) + '|' + text).digest('hex');
+  const hit = await pool.query('SELECT mime, data FROM tts_cache WHERE key=$1', [key]);
+  if (hit.rows[0]) { res.setHeader('Content-Type', hit.rows[0].mime); res.setHeader('Cache-Control', 'private, max-age=31536000'); return res.end(hit.rows[0].data); }
+  if (!limit('gtts:' + req.uid, 300, 3600e3)) return res.status(429).json({ code: 'rate_limited' });
+  let out;
+  try { out = await geminiTTS(text, voices); console.log('Voz Gemini ' + out.model + ' ' + lang + ' ' + out.data.length + ' bytes'); }
+  catch (e) { console.error('Voz Gemini falló: ' + e.message); return res.status(502).json({ code: 'unavailable' }); }
+  pool.query('INSERT INTO tts_cache (key, mime, data) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING', [key, out.mime, out.data]).catch(() => {});
+  res.setHeader('Content-Type', out.mime); res.setHeader('Cache-Control', 'private, max-age=31536000'); res.end(out.data);
+});
+
 /* estáticos */
 app.get('/sw.js', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.setHeader('Service-Worker-Allowed', '/'); res.sendFile(path.join(__dirname, 'public', 'sw.js')); });
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], maxAge: '1h', setHeaders: (res, file) => { if (/\.(html|webmanifest)$/.test(file)) res.setHeader('Cache-Control', 'no-cache'); } }));
@@ -748,33 +871,12 @@ async function geminiTTS(prompt, voices) {
   }
   throw new Error(last || 'sin modelos');
 }
-/* Listening: un fragmento de diálogo (1 o 2 voces) leído por Gemini; se guarda en caché */
-const GEM_VOICES = new Set(['Kore','Puck','Aoede','Charon','Leda','Orus','Zephyr','Fenrir','Callirrhoe','Autonoe','Enceladus','Iapetus','Umbriel','Algieba','Despina','Erinome','Algenib','Rasalgethi','Laomedeia','Achernar','Alnilam','Schedar','Gacrux','Pulcherrima','Achird','Zubenelgenubi','Vindemiatrix','Sadachbia','Sadaltager','Sulafat']);
-app.post('/api/tts/dialogue', auth, async (req, res) => {
-  if (!HAS_GEMINI) return res.status(503).json({ code: 'unavailable' });
-  const lang = req.body.lang === 'fr' ? 'fr' : 'en';
-  const lines = (Array.isArray(req.body.lines) ? req.body.lines : []).slice(0, 60).map(l => ({ s: String(l.speaker || 'A').replace(/[^A-Za-z0-9]/g, '').slice(0, 12) || 'A', v: GEM_VOICES.has(l.voice) ? l.voice : 'Kore', t: String(l.text || '').replace(/\s+/g, ' ').trim().slice(0, 1500) })).filter(l => l.t);
-  if (!lines.length) return res.status(400).json({ code: 'bad_request' });
-  const names = [...new Set(lines.map(l => l.s))];
-  if (names.length > 2) return res.status(400).json({ code: 'too_many_speakers' });
-  const level = String(req.body.level || '').replace(/[^A-C12]/g, '').slice(0, 2);
-  // solo el texto a leer: cualquier indicación añadida la lee en voz alta
-  const text = names.length > 1 ? lines.map(l => l.s + ': ' + l.t).join('\n') : lines.map(l => l.t).join(' ');
-  const voices = names.map(n => ({ speaker: n, voice: lines.find(l => l.s === n).v }));
-  const key = crypto.createHash('sha256').update('gem-dialogue|' + JSON.stringify(voices) + '|' + text).digest('hex');
-  const hit = await pool.query('SELECT mime, data FROM tts_cache WHERE key=$1', [key]);
-  if (hit.rows[0]) { res.setHeader('Content-Type', hit.rows[0].mime); res.setHeader('Cache-Control', 'private, max-age=31536000'); return res.end(hit.rows[0].data); }
-  if (!limit('gtts:' + req.uid, 300, 3600e3)) return res.status(429).json({ code: 'rate_limited' });
-  let out;
-  try { out = await geminiTTS(text, voices); console.log('Voz Gemini ' + out.model + ' ' + lang + ' ' + out.data.length + ' bytes'); }
-  catch (e) { console.error('Voz Gemini falló: ' + e.message); return res.status(502).json({ code: 'unavailable' }); }
-  pool.query('INSERT INTO tts_cache (key, mime, data) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING', [key, out.mime, out.data]).catch(() => {});
-  res.setHeader('Content-Type', out.mime); res.setHeader('Cache-Control', 'private, max-age=31536000'); res.end(out.data);
-});
+
 
 migrate().then(() => app.listen(PORT, () => {
   console.log('Mnema escuchando en ' + PORT);
   checkGemini().catch(() => {});
   checkVision().catch(e => console.error('visión', e));
+  setTimeout(() => refreshBank(false).catch(e => console.error('Material de clase: ' + e.message)), 8000);
   if (HAS_CF) cfTTS('Prueba de voz de Mnema.', TTS_VOICES.A).then(o => console.log('Voces naturales OK: ' + o.mime + ' ' + o.data.length + ' bytes')).catch(e => console.error('Voces naturales NO disponibles: ' + e.message));
 })).catch(e => { console.error('No se pudo preparar la base de datos', e); process.exit(1); });
