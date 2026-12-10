@@ -913,7 +913,7 @@ const EX_MATERIAL=EX_MATS[0];
 
 /* ---------- estado ---------- */
 const S={subjects:{},materials:{},images:{},langs:{},meta:{streak:{count:0,last:null},log:{},pomos:{},activeId:null,hideExample:false}};
-const V={tab:'hoy',openTopic:null,status:null,review:null,cardView:'repaso',test:null,testCfg:{n:10,types:{test:true,vf:true,corta:true,desarrollo:false},mode:'practica',min:15,dif:'media'},chats:{},tutorMode:'explica',pomo:{mode:'foco',left:1500,total:1500,running:false,t:null},busy:{}};
+const V={tab:'temario',subjView:'list',openTopic:null,status:null,review:null,cardView:'repaso',test:null,testCfg:{n:10,types:{test:true,vf:true,corta:true,desarrollo:false},mode:'practica',min:15,dif:'media'},chats:{},tutorMode:'explica',pomo:{mode:'foco',left:1500,total:1500,running:false,t:null},busy:{}};
 
 function allSubjects(){
   const arr=Object.values(S.subjects).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
@@ -1206,8 +1206,8 @@ function closeTarget(){
   if(V.tab==='cuenta'&&V.manSec)return 'manual';
   if(V.tab==='idiomas'){if(V.lang&&V.lang.A)return 'langHome';if(V.lang&&V.lang.code&&V.lang.sec&&V.lang.sec!=='home')return 'langSecHome';if(V.lang&&V.lang.code)return 'langs';return 'hoy'}
   if(['tests','tarjetas','tutor','progreso'].includes(V.tab))return s?'contenido':'hoy';
-  if(V.tab==='hoy')return null;
-  return 'hoy';
+  if(V.tab==='temario')return null;
+  return 'list';
 }
 function closeLabel(){const t=closeTarget();return t?'Cerrar':''}
 function closeUp(){
@@ -1217,7 +1217,7 @@ function closeUp(){
   else if(t==='tarjetas'){V.review=null;V.game=null}
   else if(t==='fold'){if(V.readMat)V.readMat=null;else V.openTopic=null}
   else if(t==='temarioTab'){V.subjTab='temario'}
-  else if(t==='list'){V.subjView='list'}
+  else if(t==='list'){V.test=null;V.review=null;V.game=null;V.tab='temario';V.subjView='list'}
   else if(t==='manual'){V.manSec=null}
   else if(t==='langHome'){if(V.lang.A&&!V.lang.A.res&&V.lang.view==='attempt'){ACT.lSaveExit();return}lStopAudio();V.lang.A=null;V.lang.view='home';V.lang.rv=null}
   else if(t==='langSecHome'){V.lang.sec='home'}
@@ -4268,6 +4268,7 @@ async function reloadApp(){
 function readRestore(){let r=null;try{r=JSON.parse(sessionStorage.getItem(RESTORE_KEY)||'null');sessionStorage.removeItem(RESTORE_KEY)}catch(e){}return r&&Date.now()-r.t<120000?r:null}
 function applyRestore(r){
   if(!r)return;
+  if(r.tab==='hoy')return; /* al abrir la app se empieza en la página general, sin asignatura elegida */
   ['tab','subjView','openTopic','topicView','readMat','cardView','acctTab','manSec','manQ','tutorMode'].forEach(k=>{if(r[k]!==undefined&&r[k]!==null)V[k]=r[k]});
   if(r.adm&&V.adm)Object.assign(V.adm,r.adm);
   if(r.scopes)V.scopes=r.scopes;
