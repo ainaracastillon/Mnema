@@ -46,6 +46,7 @@ async function migrate() {
     `CREATE TABLE IF NOT EXISTS scores (code text NOT NULL REFERENCES shared(code) ON DELETE CASCADE, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, body jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (code, user_id))`,
     `CREATE TABLE IF NOT EXISTS assets (id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, mime text NOT NULL, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`,
     `CREATE TABLE IF NOT EXISTS admin_log (id serial PRIMARY KEY, admin_id text, admin_name text NOT NULL DEFAULT '', action text NOT NULL, target_id text, target_label text NOT NULL DEFAULT '', detail text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now())`,
+    `CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`,
     `CREATE TABLE IF NOT EXISTS tts_cache (key text PRIMARY KEY, mime text NOT NULL, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`,
     `CREATE TABLE IF NOT EXISTS messages (id serial PRIMARY KEY, user_id text, username text NOT NULL DEFAULT '', email text NOT NULL DEFAULT '', kind text NOT NULL DEFAULT 'consulta', subject text NOT NULL DEFAULT '', body text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz, resolved_by text)`
   ];
@@ -166,11 +167,26 @@ app.post('/api/login', async (req, res) => {
   forget(u.id); setSession(res, u); res.json(publicUser(u));
 });
 app.post('/api/logout', (req, res) => { setSession(res, null); res.json({ ok: true }); });
+/* funciones que se activan desde administración (nadie / algunos / todos) */
+const FEATURES = { idiomas: 'Idiomas' };
+let featCache = null;
+async function featureCfg() {
+  if (featCache) return featCache;
+  const r = await pool.query('SELECT key, value FROM settings WHERE key LIKE $1', ['feature:%']);
+  const out = {}; for (const k of Object.keys(FEATURES)) out[k] = { mode: 'off', users: [] };
+  r.rows.forEach(x => { const k = x.key.slice(8); if (out[k]) out[k] = { mode: ['off', 'some', 'all'].includes(x.value.mode) ? x.value.mode : 'off', users: Array.isArray(x.value.users) ? x.value.users : [] }; });
+  return (featCache = out);
+}
+async function featuresFor(u) {
+  const c = await featureCfg(); const out = {};
+  for (const k of Object.keys(c)) out[k] = !!u && (c[k].mode === 'all' || isAdmin(u) || (c[k].mode === 'some' && c[k].users.includes(u.id)));
+  return out;
+}
 app.get('/api/me', async (req, res) => {
   const u = await sessionUser(req);
   if (!u) return res.json({ user: null, ai: AI_READY, tts: HAS_CF });
   if (u.suspended_at) { setSession(res, null); return res.json({ user: null, ai: AI_READY, suspended: true, reason: u.suspend_reason || '' }); }
-  res.json({ user: publicUser(u), ai: AI_READY, tts: HAS_CF });
+  res.json({ user: publicUser(u), ai: AI_READY, tts: HAS_CF, features: await featuresFor(u).catch(() => ({})) });
 });
 app.patch('/api/account', auth, async (req, res) => {
   const b = req.body || {}; const sets = []; const vals = [];
@@ -292,6 +308,21 @@ app.get('/api/admin/users/:id', auth, async (req, res) => {
     cards: await n("SELECT COALESCE(sum(jsonb_array_length(CASE WHEN jsonb_typeof(body->'cards')='array' THEN body->'cards' ELSE '[]'::jsonb END)),0) AS n FROM docs WHERE user_id=$1 AND doc_id LIKE 's\\_%'", [id]),
     groups: await n('SELECT count(*) AS n FROM shared WHERE owner=$1', [id])
   }));
+});
+app.get('/api/admin/features', auth, async (req, res) => {
+  requireAdmin(req); const c = await featureCfg(); const ids = [...new Set(Object.values(c).flatMap(x => x.users))];
+  const r = ids.length ? await pool.query('SELECT id, username, display_name FROM users WHERE id = ANY($1)', [ids]) : { rows: [] };
+  const people = Object.fromEntries(r.rows.map(x => [x.id, { id: x.id, username: x.username, displayName: x.display_name || '' }]));
+  res.json(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, { name: FEATURES[k], mode: v.mode, users: v.users.filter(id => people[id]).map(id => people[id]) }])));
+});
+app.put('/api/admin/features/:key', auth, async (req, res) => {
+  const admin = requireAdmin(req); const key = req.params.key; if (!FEATURES[key]) throw new HttpError(404, 'Esa función no existe.');
+  const mode = ['off', 'some', 'all'].includes(req.body.mode) ? req.body.mode : 'off';
+  const users = Array.isArray(req.body.users) ? [...new Set(req.body.users.map(String))].slice(0, 500) : [];
+  await pool.query('INSERT INTO settings (key, value, updated_at) VALUES ($1,$2,now()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()', ['feature:' + key, { mode, users }]);
+  featCache = null;
+  await logAdmin(admin, 'Función ' + FEATURES[key] + ': ' + ({ off: 'nadie', some: 'algunos usuarios (' + users.length + ')', all: 'todos' })[mode], null);
+  res.json({ ok: true });
 });
 app.put('/api/admin/users/:id/role', auth, async (req, res) => {
   const admin = requireSuper(req); const t = await targetUser(admin, req.params.id);

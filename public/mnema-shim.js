@@ -229,8 +229,11 @@
     messages: (status) => api('GET', '/api/admin/messages?' + q({ status })),
     resolve: (id, resolved) => api('PUT', '/api/admin/messages/' + id, { resolved }),
     delMessage: (id) => api('DELETE', '/api/admin/messages/' + id),
-    log: () => api('GET', '/api/admin/log')
+    log: () => api('GET', '/api/admin/log'),
+    features: () => api('GET', '/api/admin/features'),
+    setFeature: (key, mode, users) => api('PUT', '/api/admin/features/' + encodeURIComponent(key), { mode, users })
   });
+  window.mnemaFeatures = Object.freeze({ async get(force) { const m = await me(force); return m.features || {}; } });
 
   /* ---- instalar como app ---- */
   let deferred = null;
