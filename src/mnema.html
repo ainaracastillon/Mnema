@@ -3880,6 +3880,19 @@ function lGrade(p,lv,papers){
 }
 
 /* ---------- audio de los listening ---------- */
+/* audios de Gemini: se piden por trozos (máx. 2 voces y 5 turnos) y se guardan; se empiezan a preparar al abrir el ejercicio */
+const lGemCache=new Map();
+function lGemUrls(A,key,ei){
+  const id=A.level+'|'+key+'#'+ei+'|'+A.id;if(lGemCache.has(id))return lGemCache.get(id);
+  const P=A.papers.flatMap(p=>p.parts).find(x=>x.key===key);const e=P&&P.data&&P.data.extracts[ei];if(!e)return [];
+  const lines=[{text:e.context||'',gender:'n',sp:'__n'}].concat(e.script.map(t=>({text:String(t.text||''),gender:t.gender==='m'?'m':'f',sp:String(t.speaker||'')}))).filter(l=>l.text.trim());
+  const GF=['Kore','Aoede','Leda'],GM=['Puck','Charon','Orus'];const vo={},uf={f:0,m:0};
+  const sl=lines.map(l=>{if(vo[l.sp]==null)vo[l.sp]=l.gender==='n'?'Zephyr':l.gender==='m'?GM[uf.m++%3]:GF[uf.f++%3];return {speaker:l.sp==='__n'?'N':(l.sp||'A'),voice:vo[l.sp],text:l.text}});
+  const segs=[];let cur=null;sl.forEach(l=>{const set=cur?new Set(cur.map(x=>x.speaker)):null;if(!cur||(!set.has(l.speaker)&&set.size>=2)||l.speaker==='N'||(cur[0]&&cur[0].speaker==='N')||cur.length>=5){cur=[];segs.push(cur)}cur.push(l)});
+  const urls=segs.map(sg=>window.mnemaTTS.dialogue(LANGS[A.code].tl,sg,A.level));urls.forEach(u=>u.catch(()=>{}));
+  lGemCache.set(id,urls);return urls;
+}
+function lGemPrefetch(A,P){if(!(window.mnemaTTS&&window.mnemaTTS.dialogue)||!P||P.spec.k!=='listening'||!P.data||A.res)return;try{(P.data.extracts||[]).forEach((e,ei)=>lGemUrls(A,P.key,ei))}catch(e){}}
 let lAudio=null,lTTSp=null,lTTSo=null,lDictP=null,lDictO=null;
 function lCap(name){try{const C=window.claude;if(!C||!C.use)return Promise.resolve(null);return Promise.race([Promise.resolve(C.use(name)).catch(()=>null),new Promise(r=>setTimeout(()=>r(null),5000))])}catch(e){return Promise.resolve(null)}}
 function lTts(){if(!lTTSp)lTTSp=lCap('tts').then(t=>{lTTSo=t||null;if(t&&t.onState)try{t.onState(({state})=>{if(state==='idle'&&V.lang&&V.lang.playing&&V.lang.ttsOn){V.lang.ttsOn=false;V.lang.playing=null;render()}})}catch(e){}return lTTSo});return lTTSp}
@@ -3901,17 +3914,16 @@ async function lPlay(key,ei){
   /* 0) voces de Gemini a través del servidor (en la web) */
   if(window.mnemaTTS&&window.mnemaTTS.dialogue&&!V.lang.noGem){
     try{
-      const GF=['Kore','Aoede','Leda'],GM=['Puck','Charon','Orus'];const vo={},uf={f:0,m:0};
-      const sl=lines.map(l=>{if(vo[l.sp]==null)vo[l.sp]=l.gender==='n'?'Zephyr':l.gender==='m'?GM[uf.m++%3]:GF[uf.f++%3];return {speaker:l.sp==='__n'?'N':(l.sp||'A'),voice:vo[l.sp],text:l.text}});
-      const segs=[];let cur=null;sl.forEach(l=>{const set=cur?new Set(cur.map(x=>x.speaker)):null;if(!cur||(!set.has(l.speaker)&&set.size>=2)||l.speaker==='N'||(cur[0]&&cur[0].speaker==='N')){cur=[];segs.push(cur)}cur.push(l)});
-      const urls=segs.map(sg=>window.mnemaTTS.dialogue(LANGS[A.code].tl,sg,A.level));
-      urls.forEach(u=>u.catch(()=>{}));
+      const urls=lGemUrls(A,key,ei);
+      V.lang.audioWait=id;render();
       await urls[0];
       let k=0;const next=async()=>{if(!V.lang||V.lang.playing!==id)return;if(k>=urls.length){done();return}
-        let url;try{url=await urls[k++]}catch(e){next();return}if(!V.lang||V.lang.playing!==id)return;
+        let url;V.lang.audioWait=id;const el=document.querySelector('[data-await="'+id+'"]');if(el)el.hidden=false;
+        try{url=await urls[k++]}catch(e){next();return}if(!V.lang||V.lang.playing!==id)return;
+        V.lang.audioWait=null;const el2=document.querySelector('[data-await="'+id+'"]');if(el2)el2.hidden=true;
         if(!lAudio)lAudio=new Audio();lAudio.onended=next;lAudio.onerror=next;lAudio.src=url;lAudio.playbackRate=1;await lAudio.play()};
       await next();return;
-    }catch(err){if(err&&err.name==='NotAllowedError'){done();toast('Pulsa «Escuchar» otra vez para empezar el audio.');return}V.lang.noGem=true}
+    }catch(err){V.lang.audioWait=null;if(err&&err.name==='NotAllowedError'){done();toast('Pulsa «Escuchar» otra vez para empezar el audio.');return}V.lang.noGem=true}
   }
   /* 1) voces de Claude (en claude.ai) */
   const t=lTTSo||await lTts();
@@ -4054,6 +4066,7 @@ function lRubric(A,pp,P){
 }
 function renderLAttempt(A){
   if(!lTTSp)lTts();if(!lDictP)lDict();
+  {const pp0=A.papers[A.pi];const P0=pp0&&(pp0.parts[A.qi]||pp0.parts[0]);if(P0)setTimeout(()=>lGemPrefetch(A,P0),0)}
   const lv=LVof(A.code,A.level);const pp=A.papers[A.pi];const P=pp.parts[A.qi]||pp.parts[0];const ans=A.ans[P.key]||(A.ans[P.key]={});
   const timer=pp.endsAt?'<span class="chip warn num" id="lClock">'+fmtClock(Math.max(0,Math.ceil((pp.endsAt-Date.now())/1000)))+'</span>':'';
   const papersNav=A.papers.length>1?'<div class="lpapnav">'+A.papers.map((x,i)=>'<span class="chip'+(i===A.pi?' spark':x.done?' good':'')+'">'+(x.done?'✓ ':'')+esc(x.name)+'</span>').join('')+'</div>':'';
@@ -4098,7 +4111,7 @@ function renderLPart(A,P,ans,R){
   else if(sp.k==='listening'){let n=0;
     h=d.extracts.map((e,ei)=>{const id=P.key+'#'+ei;const pl=V.lang.playing===id;const plays=(A.plays||{})[id]||0;
       const qs=e.questions.map(q=>{const i=n++;return '<div class="stack" style="gap:6px"><b>'+(i+1)+'. '+esc(q.q)+'</b>'+(sp.qt==='gap'?inp(i,'1–3 palabras','320px'):opts(i,q.options,ans[i],q.answer))+mark(i)+'</div>'}).join('');
-      return '<div class="panel stack"><div class="row" style="gap:10px;align-items:center"><button class="btn '+(pl?'ghost':'soft')+'" type="button" data-act="lPlay" data-k="'+esc(P.key)+'" data-e="'+ei+'">'+(pl?'Parar':'▶ Escuchar'+(d.extracts.length>1?' audio '+(ei+1):''))+'</button><span class="faint" style="font-size:13px">'+(plays?'Escuchado '+plays+(plays===1?' vez':' veces'):'En el examen se escucha 2 veces')+'</span></div>'+qs+
+      return '<div class="panel stack"><div class="row" style="gap:10px;align-items:center"><button class="btn '+(pl?'ghost':'soft')+'" type="button" data-act="lPlay" data-k="'+esc(P.key)+'" data-e="'+ei+'">'+(pl?'Parar':'▶ Escuchar'+(d.extracts.length>1?' audio '+(ei+1):''))+'</button><span class="faint" style="font-size:13px">'+(plays?'Escuchado '+plays+(plays===1?' vez':' veces'):'En el examen se escucha 2 veces')+'</span><span class="status" data-await="'+esc(id)+'"'+(V.lang.audioWait===id&&pl?'':' hidden')+'><span class="spin"></span>Preparando el audio…</span></div>'+qs+
         (R?'<details class="ltrans"><summary>Ver transcripción</summary>'+(e.context?'<p class="faint">'+esc(e.context)+'</p>':'')+e.script.map(t=>'<p><b>'+esc(t.speaker||'')+':</b> '+esc(t.text)+'</p>').join('')+'</details>':'')+'</div>'}).join('');
   }
   else if(sp.k==='speaking'){

@@ -714,6 +714,7 @@ app.use((err, req, res, next) => { if (!err.expose) console.error(err); if (res.
 
 /* ---- voces de Gemini (muestras para elegir voz de los Listening) ---- */
 const GEM_TTS_MODELS = (process.env.GEMINI_TTS_MODELS || 'gemini-3.8-flash-tts,gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts').split(',').map(x => x.trim()).filter(Boolean);
+const GEM_TTS_OK = {};
 function pcmToWav(pcm, rate) {
   const h = Buffer.alloc(44); const n = pcm.length;
   h.write('RIFF', 0); h.writeUInt32LE(36 + n, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
@@ -724,20 +725,22 @@ async function geminiTTS(prompt, voices) {
   const speechConfig = voices.length > 1
     ? { multiSpeakerVoiceConfig: { speakerVoiceConfigs: voices.map(v => ({ speaker: v.speaker, voiceConfig: { prebuiltVoiceConfig: { voiceName: v.voice } } })) } }
     : { voiceConfig: { prebuiltVoiceConfig: { voiceName: voices[0].voice } } };
-  let last = '';
-  for (const model of GEM_TTS_MODELS) {
+  let last = ''; const kind = voices.length > 1 ? 'multi' : 'single';
+  const order = GEM_TTS_OK[kind] ? [GEM_TTS_OK[kind], ...GEM_TTS_MODELS.filter(m => m !== GEM_TTS_OK[kind])] : GEM_TTS_MODELS;
+  for (const model of order) {
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST', headers: { 'x-goog-api-key': GEMINI_API_KEY, 'content-type': 'application/json' }, signal: AbortSignal.timeout(90000),
         body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig } })
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) { last = model + ' ' + r.status + ' ' + JSON.stringify(j).slice(0, 200); continue; }
+      if (!r.ok) { last = model + ' ' + r.status + ' ' + JSON.stringify(j).slice(0, 200); console.error('Voz Gemini ' + kind + ' ' + last); continue; }
       const part = ((((j.candidates || [])[0] || {}).content || {}).parts || []).find(x => x.inlineData && x.inlineData.data);
       if (!part) { last = model + ' sin audio'; continue; }
       const mime = part.inlineData.mimeType || '';
       const rate = +((mime.match(/rate=(\d+)/) || [])[1] || 24000);
       const raw = Buffer.from(part.inlineData.data, 'base64');
+      GEM_TTS_OK[kind] = model;
       return { model, mime: 'audio/wav', data: /wav/.test(mime) ? raw : pcmToWav(raw, rate) };
     } catch (e) { last = model + ' ' + e.message; }
   }
