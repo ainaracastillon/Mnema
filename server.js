@@ -325,6 +325,33 @@ app.put('/api/admin/features/:key', auth, async (req, res) => {
   await logAdmin(admin, 'Función ' + FEATURES[key] + ': ' + ({ off: 'nadie', some: 'algunos usuarios (' + users.length + ')', all: 'todos' })[mode], null);
   res.json({ ok: true });
 });
+/* superadministradora: crear y editar cuentas */
+app.post('/api/admin/users', auth, async (req, res) => {
+  const admin = requireSuper(req);
+  const username = String(req.body.username || '').trim(); const password = String(req.body.password || '');
+  const email = String(req.body.email || '').trim().toLowerCase(); const displayName = String(req.body.displayName || '').trim().slice(0, 60);
+  const role = req.body.role === 'admin' ? 'admin' : 'user';
+  if (!USER_RE.test(username)) throw new HttpError(400, USER_HELP);
+  if (email && !EMAIL_RE.test(email)) throw new HttpError(400, 'El correo no parece válido.');
+  if (password.length < 6) throw new HttpError(400, 'La contraseña debe tener al menos 6 caracteres.');
+  const id = newId();
+  try { await pool.query('INSERT INTO users (id, username, pass, email, display_name, role) VALUES ($1,$2,$3,$4,$5,$6)', [id, username, hashPass(password), email || null, displayName || null, role]); }
+  catch (e) { if (e.code === '23505') throw new HttpError(409, dupMsg(e)); throw e; }
+  const t = await loadUser(id); await logAdmin(admin, 'Crear cuenta', t, role === 'admin' ? 'como administrador' : ''); res.json(adminRow(t));
+});
+app.put('/api/admin/users/:id', auth, async (req, res) => {
+  const admin = requireSuper(req); const t = await targetUser(admin, req.params.id);
+  const sets = [], vals = [], changed = [];
+  if (req.body.username != null) { const v = String(req.body.username).trim(); if (!USER_RE.test(v)) throw new HttpError(400, USER_HELP); if (v !== t.username) { vals.push(v); sets.push('username=$' + vals.length); changed.push('usuario'); } }
+  if (req.body.displayName != null) { const v = String(req.body.displayName).trim().slice(0, 60); if (v !== (t.display_name || '')) { vals.push(v || null); sets.push('display_name=$' + vals.length); changed.push('nombre'); } }
+  if (req.body.email != null) { const v = String(req.body.email).trim().toLowerCase(); if (v && !EMAIL_RE.test(v)) throw new HttpError(400, 'El correo no parece válido.'); if (v !== (t.email || '')) { vals.push(v || null); sets.push('email=$' + vals.length); changed.push('correo'); } }
+  if (req.body.password) { const v = String(req.body.password); if (v.length < 6) throw new HttpError(400, 'La contraseña debe tener al menos 6 caracteres.'); vals.push(hashPass(v)); sets.push('pass=$' + vals.length, 'session_ver=session_ver+1'); changed.push('contraseña'); }
+  if (!sets.length) return res.json(adminRow(t));
+  vals.push(t.id);
+  try { await pool.query('UPDATE users SET ' + sets.join(', ') + ' WHERE id=$' + vals.length, vals); }
+  catch (e) { if (e.code === '23505') throw new HttpError(409, dupMsg(e)); throw e; }
+  forget(t.id); const u = await loadUser(t.id); await logAdmin(admin, 'Editar cuenta', u, changed.join(', ')); res.json(adminRow(u));
+});
 app.put('/api/admin/users/:id/role', auth, async (req, res) => {
   const admin = requireSuper(req); const t = await targetUser(admin, req.params.id);
   const role = req.body.role === 'admin' ? 'admin' : 'user';

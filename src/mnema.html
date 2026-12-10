@@ -3003,7 +3003,7 @@ function renderAdmin(){
   const open=st&&!st.error?st.messagesOpen:0;
   const tabs=[['resumen','Resumen'],['usuarios','Usuarios'],['funciones','Funciones'],['mensajes','Mensajes'],['registro','Registro']];
   const nav='<nav class="subnav" aria-label="Secciones de administración">'+tabs.map(([k,l])=>'<button type="button" data-act="admTab" data-v="'+k+'" aria-pressed="'+(V.adm.tab===k)+'">'+l+(k==='mensajes'&&open?' <span class="badge">'+open+'</span>':'')+'</button>').join('')+'</nav>';
-  const who='<div class="tip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><span>'+(V.me.isSuperadmin?'Eres la <b>superadministradora</b> y solo hay una: tú. Puedes nombrar o quitar administradores y eliminar cuentas, y tu cuenta está protegida. Para nombrar a alguien, abre su ficha en <b>Usuarios</b> y pulsa «Hacer administrador». <button class="btn small soft" type="button" data-act="admAdmins" style="margin-left:6px">Ver administradores</button>':'Eres <b>administrador</b>: puedes ver usuarios y mensajes, suspender cuentas y sugerir que se eliminen. Solo la superadministradora las elimina.')+'</span></div>';
+  const who='<div class="tip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><span>'+(V.me.isSuperadmin?'Eres la <b>superadministradora</b> y solo hay una: tú. Puedes crear cuentas («+ Nueva cuenta» en <b>Usuarios</b>), editar sus datos y contraseña («Editar datos» en su ficha), nombrar o quitar administradores y eliminar cuentas, y tu cuenta está protegida. <button class="btn small soft" type="button" data-act="admAdmins" style="margin-left:6px">Ver administradores</button>':'Eres <b>administrador</b>: puedes ver usuarios y mensajes, suspender cuentas y sugerir que se eliminen. Solo la superadministradora las elimina.')+'</span></div>';
   let body='';
   if(V.adm.tab==='resumen')body=admResumen(st);
   else if(V.adm.tab==='usuarios')body=admUsuarios();
@@ -3050,7 +3050,7 @@ function admFunciones(){
 function admUsuarios(){
   const key='users:'+V.adm.q+':'+V.adm.filter;const list=admLoad(key,()=>ADM().users(V.adm.q,V.adm.filter));
   const filters=[['all','Todas'],['active','Activas (7 días)'],['admins','Administración'],['suspended','Suspendidas'],['delete_suggested','Eliminación sugerida'],['no_email','Sin correo']];
-  const tools='<div class="row"><label class="sr" for="admQ">Buscar</label><input type="search" id="admQ" placeholder="Buscar por nombre, usuario o correo" value="'+esc(V.adm.q)+'" style="flex:1;min-width:200px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:42px"><label class="sr" for="admFilter">Filtrar</label><select id="admFilter">'+filters.map(([v,l])=>'<option value="'+v+'"'+(V.adm.filter===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>';
+  const tools='<div class="row"><label class="sr" for="admQ">Buscar</label><input type="search" id="admQ" placeholder="Buscar por nombre, usuario o correo" value="'+esc(V.adm.q)+'" style="flex:1;min-width:200px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:42px"><label class="sr" for="admFilter">Filtrar</label><select id="admFilter">'+filters.map(([v,l])=>'<option value="'+v+'"'+(V.adm.filter===v?' selected':'')+'>'+l+'</option>').join('')+'</select>'+(V.me&&V.me.isSuperadmin?'<button class="btn" type="button" data-act="admNewUser">+ Nueva cuenta</button>':'')+'</div>';
   let inner;
   if(!list)inner='<p class="muted" style="margin:0"><span class="spin"></span> Cargando…</p>';
   else if(list.error)inner=errHtml(list.error);
@@ -3077,6 +3077,28 @@ function reasonModal(title,text,cta,onSend){
   openModal('<h3>'+esc(title)+'</h3>'+(text?'<p class="muted" style="margin:0">'+esc(text)+'</p>':'')+'<label class="lbl" for="mReason">Motivo<textarea id="mReason" rows="3" maxlength="300"></textarea></label><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok">'+esc(cta)+'</button></div>',b=>{
     b.onclick=async e=>{const a=e.target.closest('[data-mact]');if(!a)return;if(a.dataset.mact==='cancel')return closeModal();const r=$('#mReason').value.trim();if(!r){toast('Escribe el motivo.');return}a.disabled=true;try{await onSend(r);closeModal()}catch(err){a.disabled=false;toast(err.message||'No se pudo completar.')}}});
 }
+
+/* superadministradora: crear o editar una cuenta */
+function admUserForm(u){
+  const ed=!!u;const f=(id,l,type,val,extra)=>'<label class="lbl" for="'+id+'">'+l+'<input id="'+id+'" type="'+type+'" value="'+esc(val||'')+'" '+(extra||'')+'></label>';
+  openModal('<h3>'+(ed?'Editar a @'+esc(u.username):'Nueva cuenta')+'</h3>'+
+    f('uName','Nombre que se muestra','text',ed?u.displayName:'','maxlength="60" autocomplete="off"')+
+    f('uUser','Nombre de usuario','text',ed?u.username:'','maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false"')+
+    f('uMail','Correo (opcional)','email',ed?u.email:'','autocomplete="off"')+
+    f('uPass',ed?'Nueva contraseña (déjala vacía para no cambiarla)':'Contraseña','text','','minlength="6" autocomplete="new-password" autocapitalize="none" spellcheck="false"')+
+    (ed?'<p class="faint" style="margin:0;font-size:13.5px">Si cambias la contraseña, se cerrarán sus sesiones abiertas.</p>':'<label class="check" for="uAdmin"><input type="checkbox" id="uAdmin"> Hacerla administradora</label>')+
+    '<div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok">'+(ed?'Guardar cambios':'Crear cuenta')+'</button></div>',b=>{
+    b.onclick=async e=>{const a=e.target.closest('[data-mact]');if(!a||a.disabled)return;if(a.dataset.mact==='cancel')return closeModal();
+      const d={displayName:$('#uName').value.trim(),username:$('#uUser').value.trim(),email:$('#uMail').value.trim()};const pw=$('#uPass').value;
+      if(!d.username){toast('Escribe el nombre de usuario.');return}
+      if(!ed&&pw.length<6){toast('La contraseña debe tener al menos 6 caracteres.');return}
+      if(ed&&pw&&pw.length<6){toast('La contraseña debe tener al menos 6 caracteres.');return}
+      if(pw)d.password=pw;if(!ed)d.role=$('#uAdmin').checked?'admin':'user';
+      a.disabled=true;
+      try{if(ed)await ADM().editUser(u.id,d);else await ADM().createUser(d);admReset();closeModal();toast(ed?'Cambios guardados.':'Cuenta creada: @'+d.username+'.');render()}
+      catch(err){a.disabled=false;toast(err.message||'No se pudo guardar.')}}});
+  setTimeout(()=>{const i=$(ed?'#uName':'#uName');if(i)i.focus()},50);
+}
 async function admUserModal(id){
   openModal('<p class="muted"><span class="spin"></span> Cargando…</p>');
   let u;try{u=await ADM().user(id)}catch(e){closeModal();toast(e.message||'No se pudo cargar.');return}
@@ -3084,6 +3106,7 @@ async function admUserModal(id){
   const done=(msg)=>{admReset();closeModal();toast(msg);render()};
   const acts=!can?'':'<div class="row">'+
     (me.isSuperadmin?(u.role==='admin'?'<button class="btn small ghost" type="button" data-mact="role" data-v="user">Quitar administración</button>':'<button class="btn small ghost" type="button" data-mact="role" data-v="admin"'+(u.suspendedAt?' disabled':'')+'>Hacer administrador</button>'):'')+
+    (me.isSuperadmin?'<button class="btn small" type="button" data-mact="edit">Editar datos</button>':'')+
     '<button class="btn small ghost" type="button" data-mact="logout">Cerrar sus sesiones</button>'+
     (u.suspendedAt?'<button class="btn small" type="button" data-mact="unsuspend">Reactivar cuenta</button>':'<button class="btn small ghost" type="button" data-mact="suspend">Suspender cuenta</button>')+
     (u.deleteSuggestedAt?'<button class="btn small ghost" type="button" data-mact="unsuggest">'+(me.isSuperadmin?'Descartar sugerencia':'Retirar sugerencia')+'</button>':(me.isSuperadmin?'':'<button class="btn small danger" type="button" data-mact="suggest">Sugerir eliminación</button>'))+
@@ -3100,6 +3123,7 @@ async function admUserModal(id){
       try{
         if(k==='cancel')return closeModal();
         if(k==='role'){a.disabled=true;await ADM().setRole(u.id,a.dataset.v);return done(a.dataset.v==='admin'?'Ahora es administrador.':'Ya no es administrador.')}
+        if(k==='edit')return admUserForm(u);
         if(k==='logout'){a.disabled=true;await ADM().logoutUser(u.id);return done('Sesiones cerradas.')}
         if(k==='unsuspend'){a.disabled=true;await ADM().suspend(u.id,false);return done('Cuenta reactivada.')}
         if(k==='unsuggest'){a.disabled=true;await ADM().unsuggestDelete(u.id);return done('Sugerencia retirada.')}
@@ -3121,6 +3145,7 @@ Object.assign(ACT,{
     catch(e){toast((e&&e.message)||'No se pudo guardar.')}V.busy['feat_'+k]=false;render()},
   admTab:b=>{V.adm.tab=b.dataset.v;if(b.dataset.v==='resumen')delete V.adm.cache.stats;render()},
   admUser:b=>admUserModal(b.dataset.id),
+  admNewUser:()=>admUserForm(null),
   admAdmins:()=>{V.adm.tab='usuarios';V.adm.filter='admins';V.adm.q='';render()},
   admMsg:b=>{V.adm.msg=b.dataset.v;render()},
   admResolve:async b=>{try{await ADM().resolve(+b.dataset.id,b.dataset.v==='1');admReset();toast(b.dataset.v==='1'?'Marcado como atendido.':'Mensaje reabierto.');render()}catch(e){toast(e.message||'Error')}},

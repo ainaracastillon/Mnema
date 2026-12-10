@@ -220,6 +220,8 @@
     stats: () => api('GET', '/api/admin/stats'),
     users: (query, filter) => api('GET', '/api/admin/users?' + q({ q: query, filter })),
     user: (id) => api('GET', '/api/admin/users/' + encodeURIComponent(id)),
+    createUser: (data) => api('POST', '/api/admin/users', data),
+    editUser: (id, data) => api('PUT', '/api/admin/users/' + encodeURIComponent(id), data),
     setRole: (id, role) => api('PUT', '/api/admin/users/' + encodeURIComponent(id) + '/role', { role }),
     suspend: (id, suspended, reason) => api('PUT', '/api/admin/users/' + encodeURIComponent(id) + '/suspend', { suspended, reason }),
     suggestDelete: (id, reason) => api('POST', '/api/admin/users/' + encodeURIComponent(id) + '/suggest-delete', { reason }),
