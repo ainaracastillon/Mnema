@@ -692,6 +692,7 @@ body.docopen{overflow:hidden}
 @media (max-width:640px){.subnav[aria-label="Secciones de la asignatura"]{flex-wrap:wrap;overflow:visible;margin-inline:0;padding:0}}
 .exdoctxt{margin-top:8px;padding:12px;border-radius:12px;background:var(--surface-2);font-size:14px;max-height:320px;overflow:auto;white-space:normal}
 .grwrap>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px}.grwrap>summary::-webkit-details-marker{display:none}.grsum>span:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}.grtit{font-size:16.5px}.grchev{flex:none;color:var(--muted,#667);transition:transform .2s}.grwrap[open] .grchev{transform:rotate(180deg)}.grsum small{font-size:13.5px}
+.qbmine{min-height:38px;padding:0 14px;font-size:14px;cursor:pointer}.chip.mia.qbmine[aria-pressed=true]{background:#1E7A46;color:#fff;border-color:#1E7A46}
 .chip.mia{background:#E9F7EF;color:#1E7A46;border-color:#BFE6CF}
 .odot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--line);margin-right:7px;vertical-align:1px}.odot.on{background:#2FB66C;box-shadow:0 0 0 3px rgba(47,182,108,.2)}.ontxt{color:#2FB66C}
 .grrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:15px}
@@ -2297,6 +2298,7 @@ function renderTests(s){
   return '<div class="stack">'+exampleBanner(s)+draftPanel(s)+(nEx?'<div class="banner"><span class="chip spark">Examen</span><span class="t">Las preguntas tienen en cuenta '+nEx+' indicaci'+(nEx===1?'ón':'ones')+' de la profesora (lo que entra y lo que no).</span><button class="btn small ghost" type="button" data-act="goExamen">Ver</button></div>':'')+
   '<div class="panel stack"><h2 class="sec">Nuevo test</h2>'+
   scopePicker(s,'De qué temas salen las preguntas')+((c.mode==='simulacro'&&examQ(s))?'<p style="margin:0"><span class="lbl">Número de preguntas</span><br><b>'+esc(examQTxt(examQ(s)))+'</b> <span class="faint" style="font-size:13.5px">como en tu examen'+(examQ(s).lo!==examQ(s).hi?' (cada simulacro sale con un número dentro del rango)':'')+' · <button class="linkbtn" type="button" data-act="goExamen">cambiar</button></span></p>':'<label class="lbl" for="tN" style="max-width:220px">Número de preguntas<select id="tN">'+[5,10,15,20,30].map(n=>'<option'+(c.n===n?' selected':'')+'>'+n+'</option>').join('')+'</select></label>')+
+  (qbOK()?'<label class="check" for="tMine"><input type="checkbox" id="tMine"'+(c.mine?' checked':'')+'>Solo preguntas añadidas por mí</label>':'')+
   '<div class="stack" style="gap:6px"><span class="lbl">Tipos de pregunta</span><div class="checks">'+types.map(([k,l])=>'<label class="check" for="ty_'+k+'"><input type="checkbox" id="ty_'+k+'" data-ty="'+k+'"'+(c.types[k]?' checked':'')+'>'+l+'</label>').join('')+'</div></div>'+
   '<div class="stack" style="gap:6px"><span class="lbl" id="difLbl">Dificultad</span><div class="seg" role="group" aria-labelledby="difLbl">'+DIFS.map(([k,l])=>'<button type="button" data-act="testDif" data-d="'+k+'" aria-pressed="'+((c.dif||'media')===k)+'">'+l+'</button>').join('')+'</div><p class="faint" style="margin:0;font-size:13.5px">'+DIF_HELP[c.dif||'media']+'</p></div>'+
   grLine+'<div class="row"><div class="seg" role="group" aria-label="Modo"><button type="button" data-act="testMode" data-m="practica" aria-pressed="'+(c.mode==='practica')+'">Práctica</button><button type="button" data-act="testMode" data-m="simulacro" aria-pressed="'+(c.mode==='simulacro')+'">Simulacro cronometrado</button></div>'+(c.mode==='simulacro'?'<label class="row" for="tMin" style="gap:6px"><input type="number" id="tMin" min="3" max="180" value="'+c.min+'" style="width:84px"> minutos</label>':'')+'</div>'+
@@ -2364,10 +2366,12 @@ function renderQBank(s){
   const tops=s.topics.filter(t=>qbN(s,t)>0);const total=s.topics.reduce((a,t)=>a+qbN(s,t),0);
   if(!total)return '<div class="panel empty"><h2 class="sec">Aún no hay banco</h2><p class="muted">Cuando se cree el banco de preguntas de esta asignatura, aquí podrás verlas todas, tema a tema.</p></div>';
   const tid=F.t&&tops.some(t=>t.id===F.t)?F.t:tops[0].id;const t=s.topics.find(x=>x.id===tid);
-  const k=qbK(s.id,tid);const b=QB.cache.get(k);
-  if(!b){qbGet(s,t).then(()=>render());}
+  let k=qbK(s.id,tid),b=QB.cache.get(k);
+  if(F.mia){const miss=tops.filter(x=>!QB.cache.has(qbK(s.id,x.id)));if(miss.length){Promise.all(miss.map(x=>qbGet(s,x))).then(()=>render());b=null}
+    else{const qs=[];tops.forEach(x=>QB.cache.get(qbK(s.id,x.id)).qs.forEach(q=>{if(q.mia)qs.push(Object.assign({},q,{_t:x.title}))}));b={qs}}}
+  else if(!b){qbGet(s,t).then(()=>render());}
   const head='<div class="panel stack"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><h2 class="sec" style="margin:0">Banco de preguntas</h2><p class="muted" style="margin:2px 0 0;font-size:14px">'+total.toLocaleString('es-ES')+' preguntas en '+tops.length+' tema'+(tops.length===1?'':'s')+'. Los tests salen de aquí, con las que aún no has visto primero.</p></div></div>'+
-    '<div class="row" style="gap:10px;flex-wrap:wrap"><label class="lbl" for="qbT" style="flex:1 1 220px">Tema<select id="qbT">'+tops.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===tid?' selected':'')+'>'+esc(x.title)+' · '+qbN(s,x)+'</option>').join('')+'</select></label>'+
+    '<div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="chip mia qbmine" data-act="qbMine" aria-pressed="'+!!F.mia+'">'+(F.mia?'✓ Solo las añadidas por ti':'Ver solo las añadidas por ti')+'</button></div><div class="row" style="gap:10px;flex-wrap:wrap"><label class="lbl" for="qbT" style="flex:1 1 220px">Tema<select id="qbT"'+(F.mia?' disabled':'')+'>'+(F.mia?'<option>Todos los temas</option>':tops.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===tid?' selected':'')+'>'+esc(x.title)+' · '+qbN(s,x)+'</option>').join(''))+'</select></label>'+
     '<label class="lbl" for="qbTy" style="flex:0 1 180px">Tipo<select id="qbTy"><option value="">Todos</option>'+Object.entries(QBTY).map(([a,l])=>'<option value="'+a+'"'+(F.ty===a?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
     '<label class="lbl" for="qbD" style="flex:0 1 150px">Dificultad<select id="qbD"><option value="">Todas</option>'+Object.entries(QBDF).map(([a,l])=>'<option value="'+a+'"'+(F.d===a?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
     '<label class="lbl" for="qbQ" style="flex:1 1 200px">Buscar<input id="qbQ" type="search" value="'+esc(F.q)+'" placeholder="palabra o concepto"></label></div></div>';
@@ -2376,10 +2380,10 @@ function renderQBank(s){
   const list=b.qs.filter(q=>(!F.ty||q.tipo===F.ty)&&(!F.d||q.dif===F.d)&&(!nq||norm(q.pregunta+' '+(q.concepto||'')).includes(nq)));
   const seen=b.qs.filter(q=>q.u).length;
   const ans=q=>q.tipo==='test'?esc((q.opciones||[])[q.correcta]||''):q.tipo==='vf'?(q.correcta?'Verdadero':'Falso'):esc(q.correcta||'');
-  const item=(q,i)=>'<details class="qbi"><summary><span class="qbn num">'+(i+1)+'</span><span class="qbq">'+esc(q.pregunta)+'</span><span class="qbm">'+(q.mia?'<span class="chip mia" style="font-size:11.5px">Añadida por ti</span> ':'')+(QBTY[q.tipo]||'')+' · '+(QBDF[q.dif]||'Media')+(q.u?' · <span class="chip" style="font-size:11.5px">Te ha salido'+(q.w?', fallada':'')+'</span>':'')+'</span></summary><div class="qbb">'+
+  const item=(q,i)=>'<details class="qbi"><summary><span class="qbn num">'+(i+1)+'</span><span class="qbq">'+esc(q.pregunta)+'</span><span class="qbm">'+(q.mia?'<span class="chip mia" style="font-size:11.5px">Añadida por ti</span> ':'')+(q._t?esc(q._t)+' · ':'')+(QBTY[q.tipo]||'')+' · '+(QBDF[q.dif]||'Media')+(q.u?' · <span class="chip" style="font-size:11.5px">Te ha salido'+(q.w?', fallada':'')+'</span>':'')+'</span></summary><div class="qbb">'+
     (q.tipo==='test'?'<ol class="qbo" type="A">'+(q.opciones||[]).map((o,j)=>'<li'+(j===q.correcta?' class="ok"':'')+'>'+esc(o)+'</li>').join('')+'</ol>':'')+
     '<p><b>Respuesta:</b> '+ans(q)+'</p>'+(q.explicacion?'<p class="muted">'+esc(q.explicacion)+'</p>':'')+(q.concepto?'<p class="faint" style="font-size:13px">Concepto: '+esc(q.concepto)+'</p>':'')+(q.mia&&q.fuente?'<p class="faint" style="font-size:13px">De: '+esc(q.fuente)+'</p>':'')+'</div></details>';
-  return head+'<div class="panel stack" style="gap:8px"><p class="faint" style="margin:0;font-size:13.5px">'+list.length+' de '+b.qs.length+' preguntas de «'+esc(t.title)+'» · te han salido '+seen+'</p>'+
+  return head+'<div class="panel stack" style="gap:8px"><p class="faint" style="margin:0;font-size:13.5px">'+(F.mia?list.length+' de '+b.qs.length+' preguntas añadidas por ti, de todos los temas':list.length+' de '+b.qs.length+' preguntas de «'+esc(t.title)+'» · te han salido '+seen)+'</p>'+
     (list.length?list.slice(0,F.n).map(item).join(''):'<p class="muted">No hay preguntas con esos filtros.</p>')+
     (list.length>F.n?'<button class="btn soft" type="button" data-act="qbMore">Ver más ('+(list.length-F.n)+')</button>':'')+'</div>';
 }
@@ -2454,7 +2458,8 @@ function qbStatusHtml(s){
 async function qbPick(s,ts,types,c,N,opts){
   if(!qbOK())return null;const tops=(ts&&ts.length?ts:s.topics).filter(t=>qbN(s,t)>0);if(!tops.length)return null;
   const banks=await Promise.all(tops.map(t=>qbGet(s,t)));
-  let cands=[];banks.forEach((b,i)=>b.qs.forEach(q=>{if(types.includes(q.tipo))cands.push({q,t:tops[i],b})}));
+  let cands=[];banks.forEach((b,i)=>b.qs.forEach(q=>{if(types.includes(q.tipo)&&(!c.mine||q.mia))cands.push({q,t:tops[i],b})}));
+  if(c.mine&&!opts.missed){if(!cands.length)return [];N=Math.min(N,cands.length)}
   if(opts.missed){const ms=missedConcepts(s).map(m=>norm(m.concept));cands=cands.filter(x=>x.q.w>0||ms.some(m=>{const k=norm(x.q.concepto);return k&&(k.includes(m)||m.includes(k))}));if(cands.length<Math.min(N,5))return null}
   if(cands.length<N)return null;
   const d=c.dif||'media';const rk=x=>(x.q.u||0)*10+(d!=='mixta'&&x.q.dif!==d?5:0)+Math.random();
@@ -2481,6 +2486,7 @@ async function startTest(opts={}){
     launchTest(shuffle(bank).slice(0,nQ),label);return;
   }
   V.test={loading:true,qs:[]};render();
+  if(c.mine&&!opts.missed){const fb=await qbPick(s,ts,types,c,nQ,opts).catch(()=>null);if(!fb||!fb.length){V.test=null;render();toast('No hay preguntas añadidas por ti de esos temas y tipos.');return}launchTest(fb,label+' · añadidas por mí');return}
   try{const fromBank=await qbPick(s,ts,types,c,nQ,opts).catch(()=>null);if(fromBank){launchTest(fromBank,label);if(V.tab!=='tests')toast('Tu test está listo: ve a Tests para hacerlo.');return}}catch(e){}
   try{
     const sm=await needSample();
@@ -3652,6 +3658,7 @@ Object.assign(ACT,{
   goExamen:()=>{const s=cur();if(!s)return;V.subjTab='examen';openSubject(s.id);window.scrollTo(0,0)},
   subjTab:b=>{V.subjTab=b.dataset.v;V.readMat=null;render()},
   qbMore:()=>{V.qbv.n+=40;render()},
+  qbMine:()=>{V.qbv.mia=!V.qbv.mia;V.qbv.n=40;render()},
   exKind:b=>{const s=cur();const t=$('#exText');const sc=$('#exScope');const ed=V.exEdit&&examNotesOf(s).find(n=>n.id===V.exEdit);if(ed){V.exEditKind=b.dataset.k}else{V.exDraft={kind:b.dataset.k,text:t?t.value:'',scope:sc?sc.value:''}}render()},
   exSave:()=>{const s=cur();const text=$('#exText').value.trim();if(!text){toast('Escribe la indicación.');return}const scope=$('#exScope').value||'';
     const ns=examNotesOf(s);const ed=V.exEdit&&ns.find(n=>n.id===V.exEdit);
@@ -4857,6 +4864,7 @@ document.addEventListener('change',e=>{
   else if(el.dataset&&el.dataset.scopeBlock!==undefined){const sc=scopeOf(s);const ids=topicsIn(s,el.dataset.scopeBlock||null).map(t=>t.id);sc.ids=sc.ids.filter(x=>!ids.includes(x));if(el.checked)sc.ids.push(...ids);V.review=null;V.game=null;render()}
   else if(el.dataset&&el.dataset.scope){const sc=scopeOf(s);const id=el.dataset.scope;sc.ids=sc.ids.filter(x=>x!==id);if(el.checked)sc.ids.push(id);V.review=null;V.game=null;render()}
   else if(el.id==='tN')V.testCfg.n=+el.value;
+  else if(el.id==='tMine'){V.testCfg.mine=el.checked}
   else if(el.id==='tMin')V.testCfg.min=clamp(+el.value||15,3,180);
   else if(el.dataset&&el.dataset.ty)V.testCfg.types[el.dataset.ty]=el.checked;
   else if(el.id==='podRate'){V.podRate=+el.value;if(podAudio)podAudio.playbackRate=V.podRate}
