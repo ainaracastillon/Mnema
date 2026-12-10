@@ -501,8 +501,9 @@ h3{font-size:17px}
 .man-steps li span{padding-top:6px}
 .man-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
 .man-item{background:var(--surface-2);border-radius:16px;padding:16px 18px}
-.man-item b{display:block;margin-bottom:4px;font-size:15.5px}
+.man-item>b{display:block;margin-bottom:4px;font-size:15.5px}
 .man-item p{margin:0;color:var(--ink-2);font-size:14.5px}
+.man-item p b{color:var(--ink)}
 .man-nav{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 @media (max-width:560px){.man-hero,.man-art{padding:20px;border-radius:20px}}
 
@@ -1406,7 +1407,6 @@ function renderHoy(s){
   '<div class="ring"><svg viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="'+R+'" fill="none" stroke="var(--surface-2)" stroke-width="10"/><circle id="pomoArc" cx="90" cy="90" r="'+R+'" fill="none" stroke="'+(p.mode==='foco'?'var(--spark)':'var(--good)')+'" stroke-width="10" stroke-linecap="round" stroke-dasharray="'+CIRC.toFixed(1)+'" stroke-dashoffset="'+(CIRC*(1-frac)).toFixed(1)+'"/></svg><div class="c"><div class="clock" id="pomoClock">'+fmtClock(p.left)+'</div><span class="faint" style="font-size:13px">'+(p.mode==='foco'?'Concentración':'Descanso')+'</span></div></div>'+
   '<div class="row"><button class="btn" type="button" data-act="pomoToggle">'+(p.running?'Pausar':'Empezar')+'</button><button class="btn ghost" type="button" data-act="pomoReset">Reiniciar</button></div><span class="faint" style="font-size:13px">Hoy: '+pomos+' pomodoro'+(pomos===1?'':'s')+'</span></section>';
   const mailBanner=V.me&&!V.me.email?'<div class="banner"><span class="chip warn">Falta tu correo</span><span class="t">Añade tu correo para poder recuperar tu cuenta.</span><button class="btn small" type="button" data-act="go" data-tab="cuenta">Añadirlo</button></div>':'';
-  const shortcuts=featureGrid(s,'Todo lo que puedes hacer con Mnema','Toca una herramienta para empezar.');
   return exampleBanner(s)+mailBanner+band+examNotice(s)+
     '<div class="today"><section class="panel stack"><div><h2 class="sec">Tu plan de hoy</h2><p class="muted" style="margin:4px 0 0">Empieza por arriba: es lo que más te ayuda ahora.</p></div><ul class="plan-list">'+items+'</ul></section>'+pomo+'</div>'+
     week+'<p class="foot">'+(Store.mode==='db'?'Tu progreso se guarda en tu cuenta.':'Tu progreso se guarda en este navegador.')+'</p>';
@@ -1558,7 +1558,7 @@ function renderTemario(s){
 
     (s.example?'':'<button class="btn small ghost" type="button" data-act="newBlock">+ Bloque</button><button class="btn small" type="button" data-act="newTopic">+ Tema</button>')+'</div></div>';
   return '<div class="stack">'+exampleBanner(s)+nav+statusHtml+head+(s.joined?'<div class="banner"><span class="chip spark">Grupo '+esc(s.shareCode)+'</span><span class="t">Esta asignatura viene de un compañero.</span><button class="btn small ghost" type="button" data-act="share">Novedades del grupo</button></div>':'')+
-    renderBlocks(s)+featureGrid(s,'Todo lo que puedes hacer con '+s.name,'Toca una herramienta para empezar.')+'</div>';
+    renderBlocks(s)+'</div>';
 }
 function fileSize(n){if(!n)return '';return n<1024*1024?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toFixed(1).replace('.',',')+' MB'}
 function renderBiblioteca(s,groups){
@@ -2746,16 +2746,20 @@ const MI={
   chart:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   group:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M15 15c3 0 6 1.5 6 4.5"/>',
   phone:'<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
-  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9s1.3-6.3 3.8-9z"/>',
+  compass:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'
 };
 const MANUAL=[
  {id:'empezar',icon:'start',color:'#4A7DFF',title:'Primeros pasos',desc:'De cero a estudiar en cinco minutos.',
-  steps:['Ve a **Asignaturas** y pulsa **+ Nueva asignatura**. Ponle nombre, la fecha del examen y, si quieres, una carpeta y un color.','Dentro de la asignatura, crea sus **temas** (puedes crear varios a la vez, uno por línea). Si quieres, agrúpalos en **bloques** (es opcional).','Dentro de cada tema, **sube sus archivos**: PDF, Word, texto o fotos. Con ellos Mnema prepara el resumen, el mapa, las tarjetas, los tests y el tutor.','Vuelve a **Hoy**: ahí tienes cada día lo que te toca estudiar.'],
+  steps:['Ve a **Asignaturas** y pulsa **+ Nueva asignatura**. Ponle nombre, la fecha del examen y, si quieres, una carpeta y un color.','Dentro de la asignatura, crea sus **temas** (puedes crear varios a la vez, uno por línea). Si quieres, agrúpalos en **bloques** (es opcional).','Dentro de cada tema, **sube sus archivos**: PDF, Word, texto o fotos. Con ellos Mnema prepara el resumen, el mapa, las tarjetas, los tests y el tutor.','Pulsa **Abrir** en la asignatura (o elígela en **Elige una asignatura…**, arriba del menú) y ve a **Hoy**: ahí tienes cada día lo que te toca estudiar.'],
   tip:'Empieza con un solo tema para probar. Luego sube el resto cuando quieras.'},
+ {id:'navegar',icon:'compass',color:'#64748B',title:'Inicio y cómo moverte',desc:'Dónde está cada cosa y cómo volver.',
+  items:[['Inicio','Al abrir Mnema llegas a **Inicio**: lo pendiente de todas tus asignaturas a la vez, sin ninguna elegida. Desde ahí sigues por donde lo dejaste.'],['Elegir asignatura','Arriba del menú, en **Elige una asignatura…**, eliges con cuál trabajar. Hasta que no eliges una, el menú no muestra sus secciones (Hoy, Temario, Tarjetas, Tests, Tutor y Progreso).'],['Buscar','Con la lupa buscas cualquier asignatura, tema o archivo y vas directo a él.'],['Volver','Arriba de cada página tienes la ruta (por ejemplo, Asignaturas › Historia › Tema 3) y el botón para volver al sitio anterior.'],['Recargar','Si recargas la página, Mnema vuelve exactamente donde estabas: la misma sección, el test o el ejercicio a medias con tus respuestas y el tiempo que te quedaba.'],['En el móvil','Toca tu foto, arriba a la derecha, para abrir **Mi cuenta**, recargar la app, cerrar sesión y, si eres administradora, el **Panel de administración**.']]},
  {id:'hoy',icon:'hoy',color:'#0EA5B7',title:'Hoy: tu plan del día',desc:'Qué estudiar hoy y cómo vas.',
   items:[['Plan de hoy','Las tareas que más te ayudan ahora: repasar tarjetas, leer un resumen o hacer un test. Empieza por arriba.'],['Tu semana','Reparte los temas hasta el examen y se reajusta cada día según lo que peor llevas. Los dos últimos días toca simulacro.'],['Racha y dominio','Los días seguidos que has estudiado y cuánto dominas la asignatura.'],['Pomodoro','Bloques de concentración y descanso. Cambia su duración en Mi cuenta › Preferencias.']]},
  {id:'asignaturas',icon:'folder',color:'#F08A24',title:'Asignaturas y carpetas',desc:'Organiza todo como en tu mochila.',
-  items:[['Carpetas','Agrupa tus asignaturas por curso, trimestre u oposición con **+ Nueva carpeta**. Puedes renombrarlas, plegarlas o eliminarlas.'],['Editar una asignatura','Pulsa **Editar** para cambiar el nombre, la fecha del examen, el color o moverla a otra carpeta.'],['Asignatura › Bloque › Tema','Cada asignatura se divide en **temas**, y los temas se pueden agrupar en **bloques** (opcional). Los archivos se suben **dentro de un tema** o, si valen para varios temas, **en el bloque** con «Subir archivos» (sin clasificarlos en un tema).'],['Indicaciones del examen','En cada asignatura, la pestaña **Examen** guarda lo que diga la profesora: qué **entra**, qué **no entra**, qué es **importante** y otras indicaciones, de toda la asignatura o de un tema o bloque. También puedes **subir el documento** de la profesora y Mnema saca de él las indicaciones. Mnema lo tiene en cuenta en tests, tarjetas, resúmenes, mapas, pódcast y tutor. Ahí también eliges **cómo se corrige el examen**: normal, los fallos (y blancos) restan, o una tabla de equivalencias de aciertos a nota (puedes subir el documento o la foto de la tabla y Mnema la lee); se aplica solo a los simulacros cronometrados (los tests de práctica no cambian).'],['Biblioteca','En cada asignatura, la pestaña **Biblioteca** reúne los archivos que tú has subido: abrir el original, leer y subrayar, renombrar, mover a otro tema, reemplazar o quitar.'],['Cambiar de asignatura','Usa el selector de arriba del menú (o de la barra superior en el móvil).']]},
+  items:[['Carpetas','Agrupa tus asignaturas por curso, trimestre u oposición con **+ Nueva carpeta**. Puedes renombrarlas, plegarlas o eliminarlas.'],['Abrir y editar','En la tarjeta de cada asignatura, **Abrir** te lleva a su **Hoy** y **Editar** a su contenido, donde cambias el nombre, la fecha del examen, el color o la carpeta. Para **eliminarla**, entra en Editar.'],['Asignaturas superadas','Pulsa **Marcar como superada** en su tarjeta y escribe tu nota. Sigue en su carpeta con la nota a la vista, pero ya no sale en **Elige una asignatura…** ni en Inicio. Para desmarcarla o cambiar la nota, entra en **Editar**.'],['Asignatura › Bloque › Tema','Cada asignatura se divide en **temas**, y los temas se pueden agrupar en **bloques** (opcional). Los archivos se suben **dentro de un tema** o, si valen para varios temas, **en el bloque** con «Subir archivos» (sin clasificarlos en un tema).'],['Indicaciones del examen','En cada asignatura, la pestaña **Examen** guarda lo que diga la profesora: qué **entra**, qué **no entra**, qué es **importante** y otras indicaciones, de toda la asignatura o de un tema o bloque. También puedes **subir el documento** de la profesora y Mnema saca de él las indicaciones. Mnema lo tiene en cuenta en tests, tarjetas, resúmenes, mapas, pódcast y tutor. Ahí también eliges **cómo se corrige el examen**: normal, los fallos (y blancos) restan, o una tabla de equivalencias de aciertos a nota (puedes subir el documento o la foto de la tabla y Mnema la lee); se aplica solo a los simulacros cronometrados (los tests de práctica no cambian).'],['Biblioteca','En cada asignatura, la pestaña **Biblioteca** reúne los archivos que tú has subido: abrir el original, leer y subrayar, renombrar, mover a otro tema, reemplazar o quitar.'],['Cambiar de asignatura','Usa el selector de arriba del menú (o de la barra superior en el móvil).']]},
  {id:'temas',icon:'book',color:'#8B5CF6',title:'Resúmenes, mapas, pódcast y tablas',desc:'Cuatro formas de estudiar cada tema.',
   items:[['Resumen','Lo esencial del tema, con los conceptos clave ==resaltados==. Puedes escucharlo en voz alta y marcarlo como leído.'],['Mapa mental','Las ideas del tema y cómo se conectan, de un vistazo.'],['Pódcast','Lucía y Marcos repasan el tema contigo con voces naturales. Ideal para andando o en el bus. Puedes cambiar la velocidad.'],['Tabla','Compara autores, etapas o tipos punto por punto.']],
   tip:'Todo sale solo de tu temario. Si algo no te convence, pulsa «Rehacer».'},
@@ -2775,6 +2779,10 @@ const MANUAL=[
   items:[['Explícame','Te explica lo que no entiendes, con ejemplos y comparaciones.'],['Pregúntame','Es él quien te hace preguntas para que razones tú, sin darte la respuesta.'],['Qué entra','Elige todo el temario, un bloque, un tema o varios.']]},
  {id:'progreso',icon:'chart',color:'#8B5CF6',title:'Progreso',desc:'Sabe en qué punto estás.',
   items:[['Dominio por tema','Combina tus tarjetas (50 %), tus aciertos en tests (40 %) y si has leído el resumen (10 %).'],['Constancia','Un calendario con los días que has estudiado.'],['Para subir nota','Mnema te señala tu tema más flojo para que lo refuerces.']]},
+ {id:'idiomas',feat:'idiomas',icon:'globe',color:'#0EA5B7',title:'Idiomas',desc:'Prepara Cambridge (inglés) y DELF/DALF (francés).',
+  steps:['Entra en **Idiomas**, elige el idioma y el **nivel del examen** que te vas a presentar (inglés A2–C2, francés A1–C2). Si quieres, pon la fecha del examen.','En el menú de la izquierda verás el idioma elegido y las pruebas del examen (por ejemplo, Reading and Use of English, Writing, Listening y Speaking, o Compréhension de l\'oral, des écrits, Production écrite y orale).','Dentro de cada prueba, elige una **parte** para practicarla. Cada ejercicio trae las **instrucciones oficiales** del examen, igual que el día de verdad.','Al terminar, pulsa **Terminar y corregir**: ves la nota, la respuesta correcta y la explicación de cada pregunta. El ejercicio pasa a **Hechos** y la próxima vez te sale otro distinto.','En **Simulacro** haces una prueba o el examen completo con el tiempo oficial, y te da una nota estimada.'],
+  items:[['Tu material de clase','Si tu clase tiene material compartido, te salen primero esos ejercicios, marcados **De tu material de clase**, con sus propios audios. Cuando los hayas hecho todos, Mnema te crea ejercicios nuevos, marcados **Nuevo**.'],['Listening y Compréhension de l\'oral','Los audios tienen una barra para avanzar o retroceder al segundo que necesites. En el examen se escucha cada audio dos veces. Al corregir puedes ver la transcripción.'],['Writing y Production écrite','Escribe tu texto con el contador de palabras a la vista. Se corrige con los criterios oficiales, con tus errores corregidos, lo que has hecho bien y una versión mejorada de tu texto.'],['Speaking y Production orale','Lee lo que te pregunta el examinador y responde escribiendo o dictando con el micrófono. Te corrige con los criterios oficiales.'],['A medias','Pulsa **Guardar y salir** para seguir más tarde desde donde lo dejaste.']],
+  tip:'Cambia de nivel cuando quieras con «Cambiar nivel»: tu historial de cada nivel se guarda por separado.'},
  {id:'grupo',icon:'group',color:'#E0457B',title:'Estudiar en grupo',desc:'Comparte tus temas y competid.',
   steps:['Abre una asignatura y pulsa **Compartir**: obtendrás un código de 6 letras.','Tus compañeros pulsan **+ Nueva asignatura** y escriben el código en **Unirme con un código**.','Reciben tus temas, resúmenes, mapas, pódcast y tarjetas. En **Progreso** veréis la clasificación del grupo.'],
   tip:'Tus archivos originales y tu progreso nunca se comparten.'},
@@ -2784,15 +2792,16 @@ const MANUAL=[
   items:[['Perfil','Cambia tu foto, tu nombre, tu usuario, tu correo y tu contraseña en Mi cuenta.'],['Entrar','Puedes entrar con tu nombre de usuario o con tu correo.'],['Privacidad','Tu temario y tu progreso son privados y se guardan en tu cuenta.'],['¿Necesitas ayuda?','Escríbenos desde Mi cuenta › Ayuda y contacto.']]}
 ];
 function mIcon(k,size){return '<svg width="'+(size||24)+'" height="'+(size||24)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+MI[k]+'</svg>'}
+function manList(){return MANUAL.filter(x=>!x.feat||featOn(x.feat))}
 function renderManual(){
-  const sec=V.manSec&&MANUAL.find(x=>x.id===V.manSec);
+  const ML=manList();const sec=V.manSec&&ML.find(x=>x.id===V.manSec);
   if(!sec){
     const q=norm(V.manQ||'');
-    const list=MANUAL.filter(x=>!q||norm(x.title+' '+x.desc+' '+(x.steps||[]).join(' ')+' '+(x.items||[]).map(i=>i.join(' ')).join(' ')).includes(q));
+    const list=ML.filter(x=>!q||norm(x.title+' '+x.desc+' '+(x.steps||[]).join(' ')+' '+(x.items||[]).map(i=>i.join(' ')).join(' ')).includes(q));
     return '<section class="man-hero"><div><span class="eyebrow">Manual de uso</span><h2>¿Cómo podemos ayudarte?</h2><p>Todo lo que puedes hacer con Mnema, paso a paso.</p></div><label class="sr" for="manQ">Buscar en el manual</label><input type="search" id="manQ" placeholder="Busca: tarjetas, carpetas, simulacro…" value="'+esc(V.manQ||'')+'"></section>'+
       (list.length?'<div class="man-grid">'+list.map(x=>'<button class="man-card" type="button" data-act="manOpen" data-v="'+x.id+'" style="--c:'+x.color+'"><span class="man-ic">'+mIcon(x.icon)+'</span><b>'+esc(x.title)+'</b><span>'+esc(x.desc)+'</span><span class="man-go" aria-hidden="true">Leer →</span></button>').join('')+'</div>':'<div class="panel empty"><b>Sin resultados</b><p class="muted">Prueba con otra palabra o escríbenos desde Ayuda y contacto.</p></div>');
   }
-  const i=MANUAL.indexOf(sec);const prev=MANUAL[i-1],next=MANUAL[i+1];
+  const i=ML.indexOf(sec);const prev=ML[i-1],next=ML[i+1];
   const steps=sec.steps?'<ol class="man-steps">'+sec.steps.map(t=>'<li><span>'+inl(t)+'</span></li>').join('')+'</ol>':'';
   const items=sec.items?'<div class="man-items">'+sec.items.map(([k,t])=>'<div class="man-item"><b>'+esc(k)+'</b><p>'+inl(t)+'</p></div>').join('')+'</div>':'';
   const tip=sec.tip?'<div class="tip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg><span><b>Consejo:</b> '+inl(sec.tip)+'</span></div>':'';
@@ -3863,22 +3872,93 @@ function lPrompt(lv,sp,topic){
   }
   return head+body+'\nAnswer ONLY with that JSON.';
 }
+function qKind(sp,q){if(q&&q.type){if(q.type==='tf')return 'mcq';if(q.type==='open'||q.type==='short')return 'gap';return q.type==='gap'?'gap':'mcq'}return sp.qt==='gap'?'gap':'mcq'}
+function qFix(sp,q,FR){if(!q)return null;if(q.type==='tf'&&!Array.isArray(q.options)){q.options=FR?['Vrai','Faux']:['True','False'];if(typeof q.answer==='boolean')q.answer=q.answer?0:1}
+  if(typeof q.answer==='string'&&/^[A-H]$/i.test(q.answer.trim())&&Array.isArray(q.options))q.answer=q.answer.trim().toUpperCase().charCodeAt(0)-65;
+  if(qKind(sp,q)==='gap'){q.answers=(Array.isArray(q.answers)?q.answers:[q.answer]).filter(x=>x!=null&&String(x).trim()).map(String);return q.q&&q.answers.length?q:null}
+  return q.q&&Array.isArray(q.options)&&q.options.length>=2&&Number.isInteger(+q.answer)&&+q.answer>=0&&+q.answer<q.options.length?(q.answer=+q.answer,q):null}
 function lValid(sp,d){
   if(!d||typeof d!=='object')return null;const ix=(a,n)=>Number.isInteger(+a)&&+a>=0&&+a<n;
   const arr=x=>Array.isArray(x)?x:[];
   if(sp.k==='notices'){d.items=arr(d.items).filter(x=>x&&x.text&&arr(x.options).length>=2&&ix(x.answer,x.options.length)).map(x=>(x.answer=+x.answer,x));return d.items.length?d:null}
   if(sp.k==='matching'){d.texts=arr(d.texts).filter(t=>t&&t.letter&&t.text);const ls=d.texts.map(t=>String(t.letter).trim().toUpperCase());d.texts.forEach((t,i)=>t.letter=ls[i]);d.questions=arr(d.questions).filter(q=>q&&q.q&&ls.includes(String(q.answer).trim().toUpperCase())).map(q=>(q.answer=String(q.answer).trim().toUpperCase(),q));return d.texts.length>=2&&d.questions.length?d:null}
-  if(sp.k==='mcq_text'){d.questions=arr(d.questions).filter(q=>q&&q.q&&arr(q.options).length>=2&&ix(q.answer,q.options.length)).map(q=>(q.answer=+q.answer,q));return d.text&&d.questions.length?d:null}
+  if(sp.k==='mcq_text'){d.questions=arr(d.questions).map(q=>qFix(sp,q,sp.fr)).filter(Boolean);return d.text&&d.questions.length?d:null}
   if(sp.k==='mcq_cloze'){d.gaps=arr(d.gaps).filter(g=>g&&arr(g.options).length>=2&&ix(g.answer,g.options.length)).map(g=>(g.answer=+g.answer,g));return d.text&&d.gaps.length?d:null}
   if(sp.k==='open_cloze'||sp.k==='word_form'){d.gaps=arr(d.gaps).filter(g=>g&&arr(g.answers).filter(Boolean).length);return d.text&&d.gaps.length?d:null}
   if(sp.k==='kwt'){d.items=arr(d.items).filter(x=>x&&x.first&&x.key&&arr(x.answers).filter(Boolean).length);return d.items.length?d:null}
   if(sp.k==='gapped'){d.options=arr(d.options).filter(o=>o&&o.letter&&o.text).map(o=>(o.letter=String(o.letter).trim().toUpperCase(),o));const ls=d.options.map(o=>o.letter);d.gaps=arr(d.gaps).filter(g=>g&&ls.includes(String(g.answer).trim().toUpperCase())).map(g=>(g.answer=String(g.answer).trim().toUpperCase(),g));return d.text&&d.gaps.length?d:null}
   if(sp.k==='writing'){if(sp.choice){d.options=arr(d.options).filter(o=>o&&o.instructions);return d.options.length?d:null}return d.instructions?d:null}
-  if(sp.k==='listening'){d.extracts=arr(d.extracts).filter(e=>e&&arr(e.script).length).map(e=>{e.questions=arr(e.questions).filter(q=>q&&q.q&&(sp.qt==='gap'?arr(q.answers).filter(Boolean).length:(arr(q.options).length>=2&&ix(q.answer,q.options.length)))).map(q=>(q.answer!=null&&sp.qt!=='gap'&&(q.answer=+q.answer),q));return e}).filter(e=>e.questions.length);return d.extracts.length?d:null}
+  if(sp.k==='listening'){d.extracts=arr(d.extracts).filter(e=>e&&(arr(e.script).length||e.audio)).map(e=>{e.script=arr(e.script);e.questions=arr(e.questions).map(q=>qFix(sp,q,sp.fr)).filter(Boolean);return e}).filter(e=>e.questions.length);return d.extracts.length?d:null}
   if(sp.k==='speaking'){d.parts=arr(d.parts).filter(p=>p&&p.title&&arr(p.prompts).length);return d.parts.length?d:null}
   return null;
 }
+
+/* ---------- material de clase (carpeta de Drive): primero lo suyo, luego ejercicios nuevos ---------- */
+const LBANKK={fr:{co:['co','exam'],ce:['ce','exam'],pe:['pe','exam'],po:['po','exam']},en:{ruoe:['ruoe'],listening:['listening'],writing:['writing'],speaking:['speaking']}};
+const LBANKKEY={co:/list|oral|transcr|corrig/i,ce:/rue|écrit|ecrit|corrig/i,ruoe:/rue|reading|use of/i,listening:/listen/i,writing:/writ/i,speaking:/speak|interaction/i,pe:/écrit|ecrit|corrig/i,po:/interaction|oral|corrig/i};
+const lBankLists={};
+function lBankSets(code,level){const k=code+'|'+level;if(!window.mnemaBank)return Promise.resolve([]);
+  if(!lBankLists[k])lBankLists[k]=window.mnemaBank.list(code,level).then(x=>Array.isArray(x)?x:[]).catch(()=>{delete lBankLists[k];return []});return lBankLists[k]}
+function lBankNow(code,level){return V.langBank&&V.langBank[code+'|'+level]}
+function lBankLoad(code,level){V.langBank=V.langBank||{};const k=code+'|'+level;if(V.langBank[k])return;V.langBank[k]=[];lBankSets(code,level).then(x=>{V.langBank[k]=x;if(x.length&&V.view==='idiomas')render()})}
+function lBankFiles(set,code,paper){const ks=(LBANKK[code]||{})[paper]||[];return set.files.filter(f=>ks.includes(f.k))}
+function lBankLeft(L,paper,key){const sets=lBankNow(L.id,L.level)||[];const used=((L.bankUsed||{})[L.level+'|'+key])||[];const bad=((L.bankNone||{})[L.level+'|'+key])||[];
+  return sets.filter(s=>lBankFiles(s,L.id,paper).length&&!used.includes(s.id)&&!bad.includes(s.id)).length}
+const lBankTxt=new Map();
+function lBankText(f){if(!lBankTxt.has(f.id))lBankTxt.set(f.id,(async()=>{const b=await window.mnemaBank.blob(f.id);
+  const pdf=/pdf/i.test(b.type)||/\.pdf$/i.test(f.n);if(!pdf&&!/^text\//.test(b.type))return '';
+  const file=new File([b],pdf&&!/\.pdf$/i.test(f.n)?f.n+'.pdf':f.n,{type:b.type});const t=pdf?await pdfText(file):await file.text();setStatus('');return String(t||'').replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim()})().catch(e=>{lBankTxt.delete(f.id);throw e}));return lBankTxt.get(f.id)}
+async function lBankConvert(A,P,set,pp){
+  const ck='v1:'+set.id+':'+A.code+A.level+':'+P.key;
+  const sp=Object.assign({},P.spec,{fr:A.code==='fr'});
+  let c=null;try{c=await window.mnemaBank.getEx(ck)}catch(e){}
+  if(c&&c.none)return null;
+  if(c&&c.data){const d=lValid(sp,JSON.parse(JSON.stringify(c.data)));if(d)return d}
+  const main=lBankFiles(set,A.code,pp.id).filter(f=>f.k!=='audio');
+  const keyRx=LBANKKEY[pp.id];const keys=set.files.filter(f=>f.k==='key'&&(!keyRx||keyRx.test(f.n)||set.files.filter(x=>x.k==='key').length===1));
+  const audios=sp.k==='listening'?set.files.filter(f=>f.k==='audio'):[];
+  if(sp.k==='listening'&&!audios.length&&!main.length)return null;
+  let doc='',key='';
+  for(const f of main){try{const t=await lBankText(f);if(t)doc+='\n=== '+f.n+' ===\n'+t}catch(e){}}
+  for(const f of keys){try{const t=await lBankText(f);if(t)key+='\n=== '+f.n+' ===\n'+t}catch(e){}}
+  doc=doc.trim();if(doc.length<80)return null;
+  const lv=LVof(A.code,A.level);const FR=A.code==='fr';
+  const schema=lPrompt(lv,sp,'(from the material)').split('\nJSON:')[1]||'';
+  const nPart=P.n,nAll=pp.parts.length;
+  const prompt='This is the student\'s OWN class material for the '+lv.exam+' exam ('+(FR?'French':'English')+', level '+lv.cefr+'), from the folder "'+set.title+'". Below is the text of the document(s)'+(key?' and the answer key / corrigé':'')+'.\n'+
+    'Find in it the exercise that corresponds to this exam part: "'+P.spec.t+'" ('+P.spec.d+') — part '+nPart+' of '+nAll+' of the paper "'+pp.name+'". If the document has several exercises/parts, take exercise/part number '+nPart+(nAll>1?'':' (or the main one)')+'.\n'+
+    'Transcribe it FAITHFULLY into the JSON below: keep the original texts, documents, questions, options and task wording in the original language; do not invent content and do not translate it. Put the original instructions (consigne) in "instructions".\n'+
+    (sp.k==='mcq_text'||sp.k==='listening'?'Questions may be of different kinds: give each one "type": "mcq" (with "options" and "answer" = index of the correct option), "tf" (true/false, "options": '+(FR?'["Vrai","Faux"]':'["True","False"]')+', "answer" index; if a justification is required, add it to "explanation"), or "open" (short written answer, "answers": list of acceptable answers). Keep the original numbering order.\n':'')+
+    (sp.k==='listening'?'The recordings are these mp3 files: '+audios.map((a,i)=>'['+i+'] '+a.n).join(', ')+'. For each extract add "audio": the index of the mp3 that plays it'+(audios.length?'':' (use -1 if none)')+'. If the document includes the transcription, put it in "script" as turns {"speaker","gender","text"}; otherwise "script": [].\n':'')+
+    'Take the correct answers from the answer key / corrigé when there is one; otherwise solve the questions yourself carefully. Add a short "explanation" in SPANISH (Spain) for every question saying why the answer is right.\n'+
+    'If the document does NOT contain an exercise of this kind, answer exactly {"none":true}.\n'+
+    'JSON:'+schema.replace(/^\s*\{/,'{"instructions":"",')+'\n\nDOCUMENT:\n'+doc.slice(0,16000)+(key?'\n\nANSWER KEY:\n'+key.slice(0,8000):'')+'\nAnswer ONLY with the JSON.';
+  const sm=await needSample();const r=await sm.json(prompt,{modelTier:'default'});
+  if(!r||r.none){try{await window.mnemaBank.putEx(ck,{none:true})}catch(e){}return null}
+  if(sp.k==='listening'&&Array.isArray(r.extracts))r.extracts.forEach(e=>{const i=+e.audio;e.audio=Number.isInteger(i)&&audios[i]?audios[i].id:null;if(!e.audio)delete e.audio});
+  const d=lValid(sp,r);if(!d)return null;
+  if(sp.k==='listening'&&!d.extracts.every(e=>e.audio||(e.script||[]).length))return null;
+  try{await window.mnemaBank.putEx(ck,{data:d})}catch(e){}
+  return JSON.parse(JSON.stringify(d));
+}
+async function lBankTry(A,P){
+  if(!window.mnemaBank||P.noBank)return false;
+  const pp=A.papers.find(x=>x.parts.includes(P));if(!pp)return false;
+  const L=langDoc(A.code);const k=A.level+'|'+P.key;
+  const used=((L.bankUsed||{})[k])||[];const bad=((L.bankNone||{})[k])||[];
+  const inUse=A.papers.flatMap(x=>x.parts).filter(x=>x!==P&&x.src).map(x=>x.src.set);
+  let sets=(await lBankSets(A.code,A.level)).filter(s=>lBankFiles(s,A.code,pp.id).length&&!used.includes(s.id)&&!bad.includes(s.id));
+  const same=pp.parts.filter(x=>x!==P&&x.src).map(x=>x.src.set);
+  sets=sets.filter(s=>same.includes(s.id)).concat(sets.filter(s=>!same.includes(s.id)&&!inUse.includes(s.id)),sets.filter(s=>!same.includes(s.id)&&inUse.includes(s.id)));
+  for(const set of sets.slice(0,3)){
+    let d=null;try{d=await lBankConvert(A,P,set,pp)}catch(e){}
+    if(d){P.data=d;P.src={set:set.id,title:set.title};P.error=null;return true}
+    L.bankNone=L.bankNone||{};L.bankNone[k]=(L.bankNone[k]||[]).concat(set.id);saveLang(L);
+  }
+  return false;
+}
 async function lGenPart(A,P,key){
+  if(await lBankTry(A,P))return;
   const lv=LVof(A.code,A.level);const sp=P.spec;
   const recent=(langDoc(A.code).history||[]).slice(-6).map(h=>h.topics||[]).flat();
   const pool=LTOPICS.filter(t=>!recent.includes(t)&&!(A.topics||[]).includes(t));const topic=lRand(pool.length?pool:LTOPICS);
@@ -3932,13 +4012,13 @@ function lItems(P){
   const push=(i,given,ok,correct,expl,marks,open,ctx)=>out.push({i,given,ok,correct,expl,marks:marks||1,open,ctx});
   if(sp.k==='notices')(d.items||[]).forEach((x,i)=>push(i,a[i],a[i]!=null&&+a[i]===x.answer,x.options[x.answer],x.explanation));
   else if(sp.k==='matching')(d.questions||[]).forEach((x,i)=>push(i,a[i],String(a[i]||'').toUpperCase()===x.answer,x.answer,x.explanation));
-  else if(sp.k==='mcq_text')(d.questions||[]).forEach((x,i)=>push(i,a[i],a[i]!=null&&+a[i]===x.answer,x.options[x.answer],x.explanation));
+  else if(sp.k==='mcq_text')(d.questions||[]).forEach((x,i)=>{if(qKind(sp,x)==='gap'){const g=lNorm(a[i]);push(i,a[i],!!g&&x.answers.some(r=>lNorm(r)===g),x.answers.join(' / '),x.explanation,1,true,'Reading question: "'+x.q+'". Text: '+String(d.text||'').slice(0,2500))}else push(i,a[i],a[i]!=null&&+a[i]===x.answer,x.options[x.answer],x.explanation)});
   else if(sp.k==='mcq_cloze')(d.gaps||[]).forEach((x,i)=>push(i,a[i],a[i]!=null&&+a[i]===x.answer,x.options[x.answer],x.explanation));
   else if(sp.k==='open_cloze'||sp.k==='word_form')(d.gaps||[]).forEach((x,i)=>{const g=lNorm(a[i]);push(i,a[i],!!g&&x.answers.some(r=>lNorm(r)===g),x.answers.join(' / '),x.explanation,1,true,'Gap ('+(i+1)+')'+(x.base?' from '+x.base:'')+' in: '+String(d.text||'').slice(0,1500))});
   else if(sp.k==='kwt')(d.items||[]).forEach((x,i)=>{const g=lNorm(a[i]);push(i,a[i],!!g&&x.answers.some(r=>lNorm(r)===g),x.answers.join(' / '),x.explanation,2,true,'Key word transformation. First sentence: "'+x.first+'" Key word: '+x.key+'. Second sentence: "'+x.before+' ____ '+x.after+'" ('+sp.w+' words including the key word, key word unchanged)')});
   else if(sp.k==='gapped')(d.gaps||[]).forEach((x,i)=>push(i,a[i],String(a[i]||'').toUpperCase()===x.answer,x.answer,x.explanation));
   else if(sp.k==='listening'){let n=0;(d.extracts||[]).forEach((e,ei)=>(e.questions||[]).forEach((q,qi)=>{const i=n++;
-    if(sp.qt==='gap'){const g=lNorm(a[i]);push(i,a[i],!!g&&q.answers.some(r=>lNorm(r)===g),q.answers.join(' / '),q.explanation,1,true,'Listening gap fill. Sentence: "'+q.q+'". Recording: '+e.script.map(t=>t.text).join(' ').slice(0,1800))}
+    if(qKind(sp,q)==='gap'){const g=lNorm(a[i]);push(i,a[i],!!g&&q.answers.some(r=>lNorm(r)===g),q.answers.join(' / '),q.explanation,1,true,'Listening question: "'+q.q+'". '+(e.script.length?'Recording: '+e.script.map(t=>t.text).join(' ').slice(0,1800):'Expected answer: '+q.answers.join(' / ')))}
     else push(i,a[i],a[i]!=null&&+a[i]===q.answer,q.options[q.answer],q.explanation)}))}
   return out;
 }
@@ -3976,7 +4056,8 @@ async function lCorrect(A){
   A.papers.forEach(pp=>pp.parts.forEach(P=>{delete P._a;delete P.loading}));
   A.res=res;A.finished=Date.now();V.lang.correcting=false;V.lang.view='result';
   const L=langDoc(A.code);L.draft=null;
-  L.history=(L.history||[]).concat([{id:A.id,date:A.date,level:A.level,mode:A.mode,label:A.label,pct:res.pct,papers:res.papers.map(p=>({id:p.id,name:p.name,pct:p.pct})),topics:A.topics||[]}]).slice(-80);
+  L.history=(L.history||[]).concat([{id:A.id,date:A.date,level:A.level,mode:A.mode,label:A.label,pct:res.pct,src:lSrcOf(A),papers:res.papers.map(p=>({id:p.id,name:p.name,pct:p.pct})),topics:A.topics||[]}]).slice(-80);
+  A.papers.forEach(pp=>pp.parts.forEach(P=>{if(!P.src)return;const k=A.level+'|'+P.key;L.bankUsed=L.bankUsed||{};const u=L.bankUsed[k]||(L.bankUsed[k]=[]);if(!u.includes(P.src.set))u.push(P.src.set)}));
   L.seen=L.seen||{};A.papers.forEach(pp=>pp.parts.forEach(P=>{if(!P.data)return;const k=A.level+'|'+P.key;L.seen[k]=(L.seen[k]||[]).concat(lSig(P)).slice(-40);
     const r=res.parts[P.key];if(r&&r.max){L.done=L.done||{};const x=L.done[k]||(L.done[k]={n:0,sum:0});x.n++;x.sum+=r.marks/r.max}}));
   L.attempts=(L.attempts||[]).concat([JSON.parse(JSON.stringify(A))]).slice(-6);
@@ -4040,7 +4121,7 @@ function lMountAudio(){
 const lGemCache=new Map();
 function lGemUrls(A,key,ei){
   const id=A.level+'|'+key+'#'+ei+'|'+A.id;if(lGemCache.has(id))return lGemCache.get(id);
-  const P=A.papers.flatMap(p=>p.parts).find(x=>x.key===key);const e=P&&P.data&&P.data.extracts[ei];if(!e)return [];
+  const P=A.papers.flatMap(p=>p.parts).find(x=>x.key===key);const e=P&&P.data&&P.data.extracts[ei];if(!e||e.audio)return [];
   const lines=[{text:e.context||'',gender:'n',sp:'__n'}].concat(e.script.map(t=>({text:String(t.text||''),gender:t.gender==='m'?'m':'f',sp:String(t.speaker||'')}))).filter(l=>l.text.trim());
   const GF=['Kore','Aoede','Leda'],GM=['Puck','Charon','Orus'];const vo={},uf={f:0,m:0};
   const sl=lines.map(l=>{if(vo[l.sp]==null)vo[l.sp]=l.gender==='n'?'Zephyr':l.gender==='m'?GM[uf.m++%3]:GF[uf.f++%3];return {speaker:l.sp==='__n'?'N':(l.sp||'A'),voice:vo[l.sp],text:l.text}});
@@ -4215,6 +4296,7 @@ function renderLLevel(L){
     (L.level?'<div class="row"><button class="btn ghost" type="button" data-act="lCancelLevel">Cancelar</button></div>':'')+'</div>';
 }
 function renderLHome(L,lv){
+  lBankLoad(L.id,L.level);
   const d=L.draft;const h=(L.history||[]).filter(x=>x.level===L.level);
   const avg=id=>{const xs=h.map(x=>(x.papers||[]).find(p=>p.id===id)).filter(Boolean);return xs.length?xs.reduce((n,p)=>n+p.pct,0)/xs.length:null};
   const days=L.examDate?Math.ceil((new Date(L.examDate+'T12:00:00')-Date.now())/864e5):null;
@@ -4225,21 +4307,24 @@ function renderLHome(L,lv){
   const sim='<div class="panel stack"><div><span class="eyebrow">Simulacro</span><h3 style="margin:2px 0 0">Examen con tiempo real</h3><p class="muted" style="margin:4px 0 0;font-size:14px">Cada prueba con el tiempo oficial. Al terminar se corrige y te da una nota estimada.</p></div>'+
     '<button class="btn" type="button" data-act="lSim" data-p="__all">Examen completo · '+fmtMin(paperMin(lv))+'</button>'+
     '<div class="lpapers">'+lv.papers.map(p=>'<button class="btn soft" type="button" data-act="lSim" data-p="'+p.id+'">'+esc(p.name)+' · '+fmtMin(p.min)+'</button>').join('')+'</div></div>';
-  const partsOf=((p)=>'<div class="stack" style="gap:6px"><b style="font-size:14.5px">'+esc(p.name)+'</b><div class="lparts">'+p.parts.map((sp,i)=>{const dn=(L.done||{})[L.level+'|'+p.id+'_'+(i+1)];return '<button class="lpart" type="button" data-act="lPractice" data-p="'+p.id+'" data-i="'+i+'"><span class="lpn">'+(p.parts.length>1?LANGS[L.id].pw+' '+(i+1):'')+'</span><b>'+esc(sp.t)+'</b><span class="muted">'+esc(sp.d)+'</span><span class="lpdone">'+(dn?'<span class="chip good">'+dn.n+' hecho'+(dn.n>1?'s':'')+' · media '+Math.round(dn.sum/dn.n*100)+' %</span>':'')+'<span class="chip spark">Ejercicio nuevo →</span></span></button>'}).join('')+'</div></div>');
-  const prac='<div class="panel stack"><div><span class="eyebrow">Practicar</span><h3 style="margin:2px 0 0">Ejercicios por partes</h3><p class="muted" style="margin:4px 0 0;font-size:14px">Cada vez te creo un ejercicio nuevo, distinto de los que ya has hecho. Al terminar se corrige, pasa a «Hechos» y ya tienes otro esperándote.</p></div>'+
+  const partsOf=((p)=>'<div class="stack" style="gap:6px"><b style="font-size:14.5px">'+esc(p.name)+'</b><div class="lparts">'+p.parts.map((sp,i)=>{const dn=(L.done||{})[L.level+'|'+p.id+'_'+(i+1)];return '<button class="lpart" type="button" data-act="lPractice" data-p="'+p.id+'" data-i="'+i+'"><span class="lpn">'+(p.parts.length>1?LANGS[L.id].pw+' '+(i+1):'')+'</span><b>'+esc(sp.t)+'</b><span class="muted">'+esc(sp.d)+'</span><span class="lpdone">'+(dn?'<span class="chip good">'+dn.n+' hecho'+(dn.n>1?'s':'')+' · media '+Math.round(dn.sum/dn.n*100)+' %</span>':'')+(function(){const n=lBankLeft(L,p.id,p.id+'_'+(i+1));return n?'<span class="chip good">De tu material · '+n+' sin hacer →</span>':'<span class="chip spark">Ejercicio nuevo →</span>'})()+'</span></button>'}).join('')+'</div></div>');
+  const prac='<div class="panel stack"><div><span class="eyebrow">Practicar</span><h3 style="margin:2px 0 0">Ejercicios por partes</h3><p class="muted" style="margin:4px 0 0;font-size:14px">Primero te salen los ejercicios de tu material de clase; cuando los hayas hecho todos, te creo ejercicios nuevos. Al terminar se corrige, pasa a «Hechos» y ya tienes otro esperándote.</p></div>'+
     lv.papers.map(p=>partsOf(p)).join('')+'</div>';
-  const hist=h.length?'<div class="panel"><h3 style="margin-bottom:6px">Hechos</h3>'+h.slice().reverse().slice(0,V.lang.histAll?40:8).map(x=>{const has=(L.attempts||[]).some(a=>a.id===x.id);return '<div class="mrow hrow"><span class="nm">'+esc(x.label)+' <span class="faint" style="font-size:12.5px">· '+fmtDate(x.date)+'</span></span>'+mbar(x.pct)+'<span class="num" style="text-align:right">'+Math.round(x.pct*100)+' %</span>'+(has?'<button class="btn small ghost" type="button" data-act="lReview" data-id="'+esc(x.id)+'">Ver corrección</button>':'<span></span>')+'</div>'}).join('')+(h.length>8&&!V.lang.histAll?'<button class="linkbtn" type="button" data-act="lHistAll" style="margin-top:8px">Ver todos ('+h.length+')</button>':'')+'</div>':'';
+  const hist=h.length?'<div class="panel"><h3 style="margin-bottom:6px">Hechos</h3>'+h.slice().reverse().slice(0,V.lang.histAll?40:8).map(x=>{const has=(L.attempts||[]).some(a=>a.id===x.id);return '<div class="mrow hrow"><span class="nm">'+esc(x.label)+lSrcTag(x)+' <span class="faint" style="font-size:12.5px">· '+fmtDate(x.date)+'</span></span>'+mbar(x.pct)+'<span class="num" style="text-align:right">'+Math.round(x.pct*100)+' %</span>'+(has?'<button class="btn small ghost" type="button" data-act="lReview" data-id="'+esc(x.id)+'">Ver corrección</button>':'<span></span>')+'</div>'}).join('')+(h.length>8&&!V.lang.histAll?'<button class="linkbtn" type="button" data-act="lHistAll" style="margin-top:8px">Ver todos ('+h.length+')</button>':'')+'</div>':'';
   const sec=lCurSec();const P=lv.papers.find(x=>x.id===sec);
   if(P){const a=avg(P.id);const hp=h.filter(x=>(x.papers||[]).some(y=>y.id===P.id));
     return '<div class="stack">'+draft+'<div class="panel stack"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px"><div><span class="eyebrow">'+esc(lv.exam)+' · '+fmtMin(P.min)+'</span><h2 class="sec" style="margin:2px 0 0">'+esc(P.name)+'</h2><p class="muted" style="margin:4px 0 0;font-size:14px">'+P.parts.length+' parte'+(P.parts.length>1?'s':'')+(a!=null?' · tu media: '+Math.round(a*100)+' %':'')+'</p></div><button class="btn" type="button" data-act="lSim" data-p="'+P.id+'">Simulacro de esta prueba</button></div>'+(a!=null?mbar(a):'')+'</div>'+
-      '<div class="panel stack"><div><span class="eyebrow">Practicar</span><h3 style="margin:2px 0 0">Elige una parte</h3><p class="muted" style="margin:4px 0 0;font-size:14px">Cada vez te creo un ejercicio nuevo, distinto de los que ya has hecho, con las instrucciones del examen.</p></div>'+partsOf(P).replace(/^<div class="stack" style="gap:6px"><b style="font-size:14.5px">[^<]*<\/b>/,'<div class="stack" style="gap:6px">')+'</div></div>';}
+      '<div class="panel stack"><div><span class="eyebrow">Practicar</span><h3 style="margin:2px 0 0">Elige una parte</h3><p class="muted" style="margin:4px 0 0;font-size:14px">Primero los ejercicios de tu material de clase (con tus audios); cuando se acaban, te creo otros nuevos con las instrucciones del examen.</p></div>'+partsOf(P).replace(/^<div class="stack" style="gap:6px"><b style="font-size:14.5px">[^<]*<\/b>/,'<div class="stack" style="gap:6px">')+'</div></div>';}
   if(sec==='sim')return '<div class="stack">'+draft+sim+'</div>';
   if(sec==='hist'){V.lang.histAll=true;return '<div class="stack">'+(hist||'<div class="panel empty"><h2 class="sec">Todavía no has hecho nada</h2><p class="muted">Cuando termines un ejercicio o un simulacro aparecerá aquí con su corrección.</p></div>')+'</div>'}
   const cards='<div class="lsecs">'+lv.papers.map(p=>{const a=avg(p.id);const m=LPAPER[p.id]||[p.name,p.name,'read'];return '<button class="lsecc" type="button" data-act="lSecGo" data-s="'+p.id+'"><span class="lsi">'+lIco(m[2])+'</span><span class="stack" style="gap:2px;text-align:left"><b>'+esc(p.name)+'</b><span class="muted" style="font-size:13px">'+p.parts.length+' parte'+(p.parts.length>1?'s':'')+' · '+fmtMin(p.min)+'</span></span><span class="num lsp">'+(a==null?'':Math.round(a*100)+' %')+'</span></button>'}).join('')+
     '<button class="lsecc" type="button" data-act="lSecGo" data-s="sim"><span class="lsi">'+lIco('sim')+'</span><span class="stack" style="gap:2px;text-align:left"><b>Simulacro</b><span class="muted" style="font-size:13px">Examen completo o por pruebas</span></span><span></span></button></div>';
-  const recent=h.length?'<div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0 0 6px">Lo último que has hecho</h3><button class="linkbtn" type="button" data-act="lSecGo" data-s="hist">Ver todo</button></div>'+h.slice().reverse().slice(0,3).map(x=>'<div class="mrow"><span class="nm">'+esc(x.label)+' <span class="faint" style="font-size:12.5px">· '+fmtDate(x.date)+'</span></span>'+mbar(x.pct)+'<span class="num" style="text-align:right">'+Math.round(x.pct*100)+' %</span></div>').join('')+'</div>':'';
+  const recent=h.length?'<div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0 0 6px">Lo último que has hecho</h3><button class="linkbtn" type="button" data-act="lSecGo" data-s="hist">Ver todo</button></div>'+h.slice().reverse().slice(0,3).map(x=>'<div class="mrow"><span class="nm">'+esc(x.label)+lSrcTag(x)+' <span class="faint" style="font-size:12.5px">· '+fmtDate(x.date)+'</span></span>'+mbar(x.pct)+'<span class="num" style="text-align:right">'+Math.round(x.pct*100)+' %</span></div>').join('')+'</div>':'';
   return '<div class="stack">'+head+draft+cards+recent+'</div>';
 }
+function lSrcChip(P){return P.src?'<span class="chip good" title="'+esc(P.src.title||'')+'">De tu material de clase'+(P.src.title?' · '+esc(P.src.title):'')+'</span>':'<span class="chip spark">Nuevo</span>'}
+function lSrcOf(A){const ps=A.papers.flatMap(p=>p.parts).filter(P=>P.data);const b=ps.filter(P=>P.src).length;return !b?'new':b===ps.length?'bank':'mix'}
+function lSrcTag(x){return x&&x.src==='bank'?' <span class="chip good" style="font-size:11.5px">Tu material</span>':x&&x.src==='mix'?' <span class="chip" style="font-size:11.5px">Tu material + nuevo</span>':x&&x.src==='new'?' <span class="chip spark" style="font-size:11.5px">Nuevo</span>':''}
 function lPartStatus(P){if(P.data)return '';if(P.error)return 'err';return 'load'}
 /* ---------- instrucciones oficiales de cada parte (como en el examen) ---------- */
 function lRubric(A,pp,P){
@@ -4285,7 +4370,8 @@ function lRubric(A,pp,P){
       r='L\'épreuve se déroule en '+sp.sp+' parties et dure environ '+pp.min+' minutes. Temps de préparation : '+prep+'. Répondez de façon complète et développez vos idées avec des exemples.';
     }
   }
-  return '<div class="lrub"><span class="eyebrow">'+(FR?'Consigne':'Instructions')+'</span><p>'+esc(r)+'</p><span class="faint">'+esc(marks)+(A.mode==='practice'?' En el examen esta prueba ('+esc(pp.name)+') dura '+fmtMin(pp.min)+'.':'')+'</span></div>';
+  if(P.src&&d.instructions)r=String(d.instructions);
+  return '<div class="lrub"><span class="eyebrow">'+(FR?'Consigne':'Instructions')+'</span><p style="white-space:pre-wrap">'+esc(r)+'</p><span class="faint">'+esc(marks)+(A.mode==='practice'?' En el examen esta prueba ('+esc(pp.name)+') dura '+fmtMin(pp.min)+'.':'')+'</span></div>';
 }
 function renderLAttempt(A){
   if(!lTTSp)lTts();if(!lDictP)lDict();
@@ -4302,7 +4388,7 @@ function renderLAttempt(A){
     (!lastPart?'<button class="btn" type="button" data-act="lGoPart" data-i="'+(A.qi+1)+'">Siguiente parte</button>':
       '<button class="btn" type="button" data-act="lFinishPaper">'+(lastPaper?'Terminar y corregir':'Terminar '+esc(pp.name)+' y seguir')+'</button>')+'</div>';
   return '<div class="stack lattempt"><div class="progress-line"><span class="eyebrow" style="flex:1">'+esc(lv.exam)+' · '+esc(A.mode==='practice'?'Práctica':pp.name)+'</span>'+timer+(A.mode!=='practice'?'<button class="btn small ghost" type="button" data-act="lFinishPaper">Entregar '+(A.papers.length>1?'prueba':'')+'</button>':'')+'<button class="btn small soft" type="button" data-act="lSaveExit">Guardar y salir</button></div>'+papersNav+partsNav+
-    '<div class="stack" style="gap:4px"><h2 class="sec" style="margin:0">'+(pp.parts.length>1||A.mode==='practice'?LANGS[A.code].pw+' '+P.n+' · ':'')+esc(P.spec.t)+'</h2><p class="muted" style="margin:0;font-size:14px">'+esc(P.spec.d)+'</p></div>'+(P.data?lRubric(A,pp,P):'')+body+nav+'</div>';
+    '<div class="stack" style="gap:4px">'+(P.data?'<span>'+lSrcChip(P)+'</span>':'')+'<h2 class="sec" style="margin:0">'+(pp.parts.length>1||A.mode==='practice'?LANGS[A.code].pw+' '+P.n+' · ':'')+esc(P.spec.t)+'</h2><p class="muted" style="margin:0;font-size:14px">'+esc(P.spec.d)+'</p></div>'+(P.data?lRubric(A,pp,P):'')+body+nav+'</div>';
 }
 /* pinta una parte; si R (resultado) se pasa, la muestra corregida */
 function renderLPart(A,P,ans,R){
@@ -4316,7 +4402,7 @@ function renderLPart(A,P,ans,R){
   else if(sp.k==='matching'){const ls=d.texts.map(t=>t.letter);
     h='<div class="panel stack">'+(d.intro?'<p class="muted" style="margin:0">'+esc(d.intro)+'</p>':'')+d.texts.map(t=>'<div class="ltextb"><b>'+esc(t.letter)+(t.title?' · '+esc(t.title):'')+'</b><p>'+esc(t.text).replace(/\n/g,'<br>')+'</p></div>').join('')+'</div>'+
       '<div class="panel stack">'+d.questions.map((q,i)=>'<div class="stack" style="gap:6px"><b>'+(i+1)+'. '+esc(q.q)+'</b>'+letters(i,ls,ans[i],q.answer)+mark(i)+'</div>').join('')+'</div>'}
-  else if(sp.k==='mcq_text')h='<div class="panel stack">'+(d.title?'<h3 style="margin:0">'+esc(d.title)+'</h3>':'')+lParas(d.text)+'</div><div class="panel stack">'+d.questions.map((q,i)=>'<div class="stack" style="gap:8px"><b>'+(i+1)+'. '+esc(q.q)+'</b>'+opts(i,q.options,ans[i],q.answer)+mark(i)+'</div>').join('')+'</div>';
+  else if(sp.k==='mcq_text')h='<div class="panel stack">'+(d.title?'<h3 style="margin:0">'+esc(d.title)+'</h3>':'')+lParas(d.text)+'</div><div class="panel stack">'+d.questions.map((q,i)=>'<div class="stack" style="gap:8px"><b>'+(i+1)+'. '+esc(q.q)+'</b>'+(qKind(sp,q)==='gap'?inp(i,'tu respuesta','100%'):opts(i,q.options,ans[i],q.answer))+mark(i)+'</div>').join('')+'</div>';
   else if(sp.k==='mcq_cloze')h='<div class="panel stack">'+(d.title?'<h3 style="margin:0">'+esc(d.title)+'</h3>':'')+lParas(d.text)+'</div><div class="panel stack">'+d.gaps.map((g,i)=>'<div class="stack" style="gap:8px"><b>Hueco '+(i+1)+'</b>'+opts(i,g.options,ans[i],g.answer)+mark(i)+'</div>').join('')+'</div>';
   else if(sp.k==='open_cloze'||sp.k==='word_form')h='<div class="panel stack">'+(d.title?'<h3 style="margin:0">'+esc(d.title)+'</h3>':'')+lParas(d.text)+'</div><div class="panel stack lgaps">'+d.gaps.map((g,i)=>'<div class="stack" style="gap:6px"><label class="lgaprow"><b class="lgap">'+(i+1)+'</b>'+(g.base?'<span class="lbase">'+esc(g.base)+'</span>':'')+inp(i,sp.k==='word_form'?'palabra transformada':'una palabra','260px')+'</label>'+mark(i)+'</div>').join('')+'</div>';
   else if(sp.k==='kwt')h='<div class="panel stack">'+d.items.map((x,i)=>'<div class="stack lkwt" style="gap:6px"><b>'+(i+1)+'.</b><p style="margin:0">'+esc(x.first)+'</p><span class="lkey">'+esc(x.key)+'</span><p style="margin:0">'+esc(x.before)+' '+inp(i,sp.w+' palabras')+' '+esc(x.after)+'</p>'+mark(i)+'</div>').join('<hr class="lhr">')+'</div>';
@@ -4333,12 +4419,12 @@ function renderLPart(A,P,ans,R){
   }
   else if(sp.k==='listening'){let n=0;
     h=d.extracts.map((e,ei)=>{const id=P.key+'#'+ei;const pl=V.lang.playing===id;const plays=(A.plays||{})[id]||0;
-      const qs=e.questions.map(q=>{const i=n++;return '<div class="stack" style="gap:6px"><b>'+(i+1)+'. '+esc(q.q)+'</b>'+(sp.qt==='gap'?inp(i,'1–3 palabras','320px'):opts(i,q.options,ans[i],q.answer))+mark(i)+'</div>'}).join('');
+      const qs=e.questions.map(q=>{const i=n++;return '<div class="stack" style="gap:6px"><b>'+(i+1)+'. '+esc(q.q)+'</b>'+(qKind(sp,q)==='gap'?inp(i,q.type==='open'?'tu respuesta':'1–3 palabras',q.type==='open'?'100%':'320px'):opts(i,q.options,ans[i],q.answer))+mark(i)+'</div>'}).join('');
       const seek=lSeekable(e);
       const ctl=seek?'<div class="stack" style="gap:6px">'+(d.extracts.length>1?'<b style="font-size:14px">Audio '+(ei+1)+'</b>':'')+'<div class="laudslot" data-audslot="'+esc(A.id+'|'+id)+'" data-k="'+esc(P.key)+'" data-e="'+ei+'"></div><span class="faint" style="font-size:13px" data-plays="'+esc(id)+'">'+(plays?'Escuchado '+plays+(plays===1?' vez':' veces'):'En el examen se escucha 2 veces')+'</span></div>'
         :'<div class="row" style="gap:10px;align-items:center"><button class="btn '+(pl?'ghost':'soft')+'" type="button" data-act="lPlay" data-k="'+esc(P.key)+'" data-e="'+ei+'">'+(pl?'Parar':'▶ Escuchar'+(d.extracts.length>1?' audio '+(ei+1):''))+'</button><span class="faint" style="font-size:13px">'+(plays?'Escuchado '+plays+(plays===1?' vez':' veces'):'En el examen se escucha 2 veces')+'</span><span class="status" data-await="'+esc(id)+'"'+(V.lang.audioWait===id&&pl?'':' hidden')+'><span class="spin"></span>Preparando el audio…</span></div>';
       return '<div class="panel stack">'+ctl+qs+
-        (R?'<details class="ltrans"><summary>Ver transcripción</summary>'+(e.context?'<p class="faint">'+esc(e.context)+'</p>':'')+e.script.map(t=>'<p><b>'+esc(t.speaker||'')+':</b> '+esc(t.text)+'</p>').join('')+'</details>':'')+'</div>'}).join('');
+        (R&&e.script.length?'<details class="ltrans"><summary>Ver transcripción</summary>'+(e.context?'<p class="faint">'+esc(e.context)+'</p>':'')+e.script.map(t=>'<p><b>'+esc(t.speaker||'')+':</b> '+esc(t.text)+'</p>').join('')+'</details>':'')+'</div>'}).join('');
   }
   else if(sp.k==='speaking'){
     h='<div class="panel stack"><p class="muted" style="margin:0;font-size:14px">Responde en voz alta: '+(lDictO?'pulsa <b>Hablar</b> y lo que digas se escribe solo (también puedes escribir).':'usa el <b>dictado del teclado</b> (el micrófono) mientras hablas, o escríbelo.')+' La IA corrige gramática, vocabulario y cómo desarrollas las respuestas; la pronunciación no la puede valorar.</p></div>'+
