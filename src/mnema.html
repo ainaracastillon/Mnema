@@ -1275,7 +1275,8 @@ function renderMain(){
   navTrack();
   document.querySelectorAll('.mback').forEach(b=>{b.hidden=true});
   const list=allSubjects();const s=cur();
-  const opts=(list.length?list.map(x=>'<option value="'+esc(x.id)+'"'+(s&&x.id===s.id?' selected':'')+'>'+(x.example?'Ejemplo · ':'')+esc(x.name)+'</option>').join(''):'<option value="">Sin asignaturas</option>')+'<option value="__new">＋ Nueva asignatura…</option>';
+  const onList=V.tab==='temario'&&V.subjView!=='detail';
+  const opts=(onList&&list.length?'<option value="" selected>Elige una asignatura…</option>':'')+(list.length?list.map(x=>'<option value="'+esc(x.id)+'"'+(!onList&&s&&x.id===s.id?' selected':'')+'>'+(x.example?'Ejemplo · ':'')+esc(x.name)+'</option>').join(''):'<option value="">Sin asignaturas</option>')+'<option value="__new">＋ Nueva asignatura…</option>';
   ['#subjSel','#subjSel2'].forEach(id=>{const el=$(id);if(el)el.innerHTML=opts});
   if(V.tab==='admin'&&!(V.me&&V.me.isAdmin&&window.mnemaAdmin))V.tab='hoy';
   document.querySelectorAll('.tab[data-tab="idiomas"]:not([data-lsec])').forEach(b=>{b.hidden=!featOn('idiomas')});
@@ -4203,6 +4204,8 @@ document.addEventListener('change',e=>{
   if(onAccountChange(el))return;
   if((el.id==='subjSel'||el.id==='subjSel2')&&el.value==='__new'){render();ACT.newSubject();return}
   if(el.id==='langSel'||el.id==='langSel2'){if(el.value){lStopAudio();V.lang={code:el.value,view:'home',sec:'home'};V.tab='idiomas';render();window.scrollTo(0,0)}return}
+  if((el.id==='subjSel'||el.id==='subjSel2')&&!el.value){render();return}
+  if((el.id==='subjSel'||el.id==='subjSel2')&&V.tab==='temario'&&V.subjView!=='detail'){S.meta.activeId=el.value;saveMeta();V.subjTab='temario';openSubject(el.value);return}
   if(el.id==='subjSel'||el.id==='subjSel2'){S.meta.activeId=el.value;V.review=null;V.test=null;V.openTopic=null;saveMeta();render();return}
   if(el.id==='fileIn'){handleFiles(el.files);el.value='';return}
   if(el.id==='scopedIn'){const t=V.uploadTarget||{};V.uploadTarget=null;handleFiles(el.files,t);el.value='';return}
