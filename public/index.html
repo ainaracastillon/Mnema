@@ -1363,9 +1363,10 @@ function renderMain(){
   renderAvatarBtn();
   renderLangNav();
   {const subjCtx=['hoy','tarjetas','tests','tutor','progreso'].includes(V.tab)||(V.tab==='temario'&&V.subjView==='detail');const inL=V.tab==='idiomas'&&featOn('idiomas');
-   const sg=$('.side-subjg');if(sg)sg.hidden=!subjCtx;const sn=$('.side-subjg .side-nav');if(sn)sn.hidden=false;
+   const onList=V.tab==='temario'&&V.subjView!=='detail';
+   const sg=$('.side-subjg');if(sg)sg.hidden=!(subjCtx||onList);const sn=$('.side-subjg .side-nav');if(sn)sn.hidden=!subjCtx;
    const bs=$('.bnav-subj');if(bs)bs.hidden=!subjCtx;document.body.classList.toggle('no-bnav',!subjCtx&&!inL);
-   const mr=$('.mselrow');if(mr)mr.classList.toggle('off',!subjCtx&&!inL);const s2=$('#subjSel2');if(s2)s2.hidden=!subjCtx;}
+   const mr=$('.mselrow');if(mr)mr.classList.toggle('off',!subjCtx&&!inL&&!onList);const s2=$('#subjSel2');if(s2)s2.hidden=!(subjCtx||onList);}
   if(V.tab==='cuenta'){main.innerHTML='<div class="stack page">'+pageHead(s)+'<div class="row mreload" style="justify-content:flex-end"><button class="btn small ghost" type="button" data-act="reloadApp">Recargar la app</button></div>'+renderCuenta(s)+'</div>';return}
   if(V.tab==='admin'){main.innerHTML='<div class="stack page">'+pageHead(s)+renderAdmin()+'</div>';return}
   if(V.tab==='inicio'){main.innerHTML='<div class="stack page">'+pageHead(s)+renderInicio()+'</div>';return}
