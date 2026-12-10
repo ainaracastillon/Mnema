@@ -65,6 +65,13 @@ async function migrate() {
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS delete_suggested_reason text`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS session_ver integer NOT NULL DEFAULT 0`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at timestamptz`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS online_at timestamptz`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS online_where text`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS online_device text`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS sess_start timestamptz`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS sessions integer NOT NULL DEFAULT 0`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS active_s bigint NOT NULL DEFAULT 0`,
+    `CREATE TABLE IF NOT EXISTS activity (user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, day date NOT NULL, secs integer NOT NULL DEFAULT 0, sessions integer NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day))`,
     `CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower ON users (lower(email)) WHERE email IS NOT NULL`,
     `CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower ON users (lower(username))`
   ];
@@ -254,9 +261,31 @@ async function targetUser(admin, id) {
   if (t.role === 'admin' && !isSuper(admin)) throw new HttpError(403, 'Solo la superadministradora puede actuar sobre otros administradores.');
   return t;
 }
-const adminRow = (u) => ({ id: u.id, username: u.username, displayName: u.display_name || '', email: u.email || '', avatarUrl: u.avatar || '', role: u.role, createdAt: u.created_at, lastSeenAt: u.last_seen_at, suspendedAt: u.suspended_at, suspendReason: u.suspend_reason || '', deleteSuggestedAt: u.delete_suggested_at, deleteSuggestedBy: u.delete_suggested_by || '', deleteSuggestedReason: u.delete_suggested_reason || '', subjects: Number(u.subjects || 0) });
+const ONLINE_S = 150;
+const adminRow = (u) => ({ onlineAt: u.online_at, online: !!(u.online_at && Date.now() - new Date(u.online_at).getTime() < ONLINE_S * 1000), onlineWhere: u.online_where || '', device: u.online_device || '', sessStart: u.sess_start, sessions: Number(u.sessions || 0), totalS: Number(u.active_s || 0), todayS: Number(u.today_s || 0), weekS: Number(u.week_s || 0), id: u.id, username: u.username, displayName: u.display_name || '', email: u.email || '', avatarUrl: u.avatar || '', role: u.role, createdAt: u.created_at, lastSeenAt: u.last_seen_at, suspendedAt: u.suspended_at, suspendReason: u.suspend_reason || '', deleteSuggestedAt: u.delete_suggested_at, deleteSuggestedBy: u.delete_suggested_by || '', deleteSuggestedReason: u.delete_suggested_reason || '', subjects: Number(u.subjects || 0) });
 const n = async (q, p) => Number((await pool.query(q, p)).rows[0].n || 0);
 
+function deviceOf(ua, pwa) {
+  ua = String(ua || ''); let d = /iPad/.test(ua) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Móvil Android' : 'Tablet Android') : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'Chromebook' : /Linux/.test(ua) ? 'Linux' : 'Otro';
+  const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  return d + (pwa ? ' · app instalada' : b ? ' · ' + b : '');
+}
+const MADRID_DAY = "(now() AT TIME ZONE 'Europe/Madrid')::date";
+app.post('/api/ping', auth, async (req, res) => {
+  const uid = req.user.id; const where = String((req.body && req.body.where) || '').slice(0, 60); const dev = deviceOf(req.headers['user-agent'], req.body && req.body.pwa);
+  const r = await pool.query('SELECT online_at FROM users WHERE id=$1', [uid]); const last = r.rows[0] && r.rows[0].online_at;
+  const gap = last ? (Date.now() - new Date(last).getTime()) / 1000 : Infinity;
+  if (gap <= ONLINE_S) {
+    const add = Math.max(0, Math.round(gap));
+    await pool.query('UPDATE users SET online_at=now(), last_seen_at=now(), online_where=$2, online_device=$3, active_s=active_s+$4 WHERE id=$1', [uid, where, dev, add]);
+    await pool.query(`INSERT INTO activity (user_id, day, secs, sessions) VALUES ($1, ${MADRID_DAY}, $2, 0) ON CONFLICT (user_id, day) DO UPDATE SET secs = activity.secs + $2`, [uid, add]);
+  } else {
+    await pool.query('UPDATE users SET online_at=now(), last_seen_at=now(), online_where=$2, online_device=$3, sess_start=now(), sessions=sessions+1 WHERE id=$1', [uid, where, dev]);
+    await pool.query(`INSERT INTO activity (user_id, day, secs, sessions) VALUES ($1, ${MADRID_DAY}, 0, 1) ON CONFLICT (user_id, day) DO UPDATE SET sessions = activity.sessions + 1`, [uid]);
+  }
+  res.json({ ok: true });
+});
+app.post('/api/ping/bye', auth, async (req, res) => { await pool.query("UPDATE users SET online_at = online_at - interval '10 minutes' WHERE id=$1 AND online_at IS NOT NULL", [req.user.id]); res.json({ ok: true }); });
 app.get('/api/admin/stats', auth, async (req, res) => {
   requireAdmin(req);
   const signups = (await pool.query("SELECT to_char(created_at AT TIME ZONE 'Europe/Madrid', 'YYYY-MM-DD') AS d, count(*) AS n FROM users WHERE created_at >= now() - interval '30 days' GROUP BY 1")).rows;
@@ -283,6 +312,15 @@ app.get('/api/admin/stats', auth, async (req, res) => {
       images: await n('SELECT count(*) AS n FROM assets')
     },
     messagesOpen: await n('SELECT count(*) AS n FROM messages WHERE resolved_at IS NULL'),
+    activity: {
+      onlineNow: (await pool.query(`SELECT id, username, display_name, online_where, online_device, sess_start FROM users WHERE online_at >= now() - interval '${ONLINE_S} seconds' ORDER BY sess_start`)).rows.map(x => ({ id: x.id, username: x.username, displayName: x.display_name || '', where: x.online_where || '', device: x.online_device || '', sessStart: x.sess_start })),
+      todayUsers: await n(`SELECT count(*) AS n FROM activity WHERE day=${MADRID_DAY} AND (secs>0 OR sessions>0)`),
+      todayS: await n(`SELECT COALESCE(sum(secs),0) AS n FROM activity WHERE day=${MADRID_DAY}`),
+      weekS: await n(`SELECT COALESCE(sum(secs),0) AS n FROM activity WHERE day > ${MADRID_DAY} - 7`),
+      weekUsers: await n(`SELECT count(DISTINCT user_id) AS n FROM activity WHERE day > ${MADRID_DAY} - 7 AND secs>0`),
+      perDay: (await pool.query(`SELECT to_char(day,'YYYY-MM-DD') AS d, sum(secs) AS s, count(DISTINCT user_id) FILTER (WHERE secs>0 OR sessions>0) AS u FROM activity WHERE day > ${MADRID_DAY} - 30 GROUP BY day`)).rows.reduce((o, x) => (o[x.d] = { s: Number(x.s), u: Number(x.u) }, o), {}),
+      top7: (await pool.query(`SELECT u.id, u.username, u.display_name, sum(a.secs) AS s FROM activity a JOIN users u ON u.id=a.user_id WHERE a.day > ${MADRID_DAY} - 7 GROUP BY u.id ORDER BY s DESC LIMIT 5`)).rows.map(x => ({ id: x.id, username: x.username, displayName: x.display_name || '', s: Number(x.s) }))
+    },
     signupsPerDay: perDay,
     system: { database: 'PostgreSQL (Neon)', ai: [HAS_CLAUDE ? 'Claude (' + CLAUDE_MODEL + ')' : null, HAS_GEMINI ? 'Gemini (' + (GEMINI.model || 'buscando modelo') + ')' : null, HAS_GROQ ? 'Groq' : null, HAS_CF ? 'Cloudflare Workers AI' : null].filter(Boolean), node: process.version, uptimeS: Math.round(process.uptime()) }
   });
@@ -297,18 +335,29 @@ app.get('/api/admin/users', auth, async (req, res) => {
   if (filter === 'delete_suggested') where.push('u.delete_suggested_at IS NOT NULL');
   if (filter === 'active') where.push("u.last_seen_at >= now() - interval '7 days'");
   if (filter === 'no_email') where.push("(u.email IS NULL OR u.email = '')");
-  const r = await pool.query(`SELECT u.*, (SELECT count(*) FROM docs d WHERE d.user_id=u.id AND d.doc_id LIKE 's\\_%') AS subjects FROM users u ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY CASE u.role WHEN 'superadmin' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, u.created_at DESC LIMIT 300`, p);
+  if (filter === 'online') where.push(`u.online_at >= now() - interval '${ONLINE_S} seconds'`);
+  if (filter === 'today') where.push(`EXISTS (SELECT 1 FROM activity a WHERE a.user_id=u.id AND a.day=${MADRID_DAY})`);
+  const sort = String(req.query.sort || '');
+  const order = sort === 'recent' ? 'u.online_at DESC NULLS LAST, u.last_seen_at DESC NULLS LAST' : sort === 'time' ? 'week_s DESC, u.active_s DESC' : "CASE u.role WHEN 'superadmin' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, u.created_at DESC";
+  const r = await pool.query(`SELECT u.*, (SELECT count(*) FROM docs d WHERE d.user_id=u.id AND d.doc_id LIKE 's\\_%') AS subjects, (SELECT COALESCE(sum(secs),0) FROM activity a WHERE a.user_id=u.id AND a.day=${MADRID_DAY}) AS today_s, (SELECT COALESCE(sum(secs),0) FROM activity a WHERE a.user_id=u.id AND a.day > ${MADRID_DAY} - 7) AS week_s FROM users u ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT 300`, p);
   res.json(r.rows.map(adminRow));
 });
 app.get('/api/admin/users/:id', auth, async (req, res) => {
   requireAdmin(req);
-  const r = await pool.query(`SELECT u.*, (SELECT count(*) FROM docs d WHERE d.user_id=u.id AND d.doc_id LIKE 's\\_%') AS subjects FROM users u WHERE u.id=$1`, [req.params.id]);
+  const r = await pool.query(`SELECT u.*, (SELECT count(*) FROM docs d WHERE d.user_id=u.id AND d.doc_id LIKE 's\\_%') AS subjects, (SELECT COALESCE(sum(secs),0) FROM activity a WHERE a.user_id=u.id AND a.day=${MADRID_DAY}) AS today_s, (SELECT COALESCE(sum(secs),0) FROM activity a WHERE a.user_id=u.id AND a.day > ${MADRID_DAY} - 7) AS week_s FROM users u WHERE u.id=$1`, [req.params.id]);
   if (!r.rows[0]) throw new HttpError(404, 'Esa cuenta ya no existe.');
   const id = req.params.id;
   res.json(Object.assign(adminRow(r.rows[0]), {
     files: await n("SELECT count(*) AS n FROM docs WHERE user_id=$1 AND doc_id LIKE 'm\\_%'", [id]),
     cards: await n("SELECT COALESCE(sum(jsonb_array_length(CASE WHEN jsonb_typeof(body->'cards')='array' THEN body->'cards' ELSE '[]'::jsonb END)),0) AS n FROM docs WHERE user_id=$1 AND doc_id LIKE 's\\_%'", [id]),
-    groups: await n('SELECT count(*) AS n FROM shared WHERE owner=$1', [id])
+    groups: await n('SELECT count(*) AS n FROM shared WHERE owner=$1', [id]),
+    tests: await n("SELECT COALESCE(sum(jsonb_array_length(CASE WHEN jsonb_typeof(body->'tests')='array' THEN body->'tests' ELSE '[]'::jsonb END)),0) AS n FROM docs WHERE user_id=$1 AND doc_id LIKE 's\\_%'", [id]),
+    bankQs: await n('SELECT COALESCE(sum(n),0) AS n FROM qbank WHERE user_id=$1', [id]),
+    storageKB: Math.round(await n('SELECT COALESCE(sum(pg_column_size(body)),0) AS n FROM docs WHERE user_id=$1', [id]) / 1024),
+    monthS: await n(`SELECT COALESCE(sum(secs),0) AS n FROM activity WHERE user_id=$1 AND day > ${MADRID_DAY} - 30`, [id]),
+    daysActive30: await n(`SELECT count(*) AS n FROM activity WHERE user_id=$1 AND day > ${MADRID_DAY} - 30 AND (secs>0 OR sessions>0)`, [id]),
+    firstDay: ((await pool.query('SELECT to_char(min(day),\'YYYY-MM-DD\') AS d FROM activity WHERE user_id=$1', [id])).rows[0] || {}).d || null,
+    days: (await pool.query(`SELECT to_char(day,'YYYY-MM-DD') AS d, secs, sessions FROM activity WHERE user_id=$1 AND day > ${MADRID_DAY} - 30 ORDER BY day`, [id])).rows.map(x => ({ d: x.d, s: Number(x.secs), n: Number(x.sessions) }))
   }));
 });
 app.get('/api/admin/features', auth, async (req, res) => {

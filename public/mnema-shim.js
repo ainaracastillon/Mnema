@@ -214,11 +214,16 @@
     }
   });
 
+  /* ---- actividad (tiempo de uso) ---- */
+  window.mnemaPing = Object.freeze({
+    ping: (where, pwa) => fetch('/api/ping', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ where, pwa: !!pwa }), keepalive: true }).catch(() => {}),
+    bye: () => { try { fetch('/api/ping/bye', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}', keepalive: true }).catch(() => {}); } catch (e) {} }
+  });
   /* ---- administración ---- */
   const q = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
   window.mnemaAdmin = Object.freeze({
     stats: () => api('GET', '/api/admin/stats'),
-    users: (query, filter) => api('GET', '/api/admin/users?' + q({ q: query, filter })),
+    users: (query, filter, sort) => api('GET', '/api/admin/users?' + q({ q: query, filter, sort })),
     user: (id) => api('GET', '/api/admin/users/' + encodeURIComponent(id)),
     userSubjects: (id) => api('GET', '/api/admin/users/' + encodeURIComponent(id) + '/subjects'),
     share: (from, sid, to) => api('POST', '/api/admin/share', { from, sid, to }),

@@ -705,6 +705,7 @@ body.docopen{overflow:hidden}
 .exbody{flex:1;min-width:200px;display:flex;flex-direction:column;gap:4px}
 @media (max-width:640px){.subnav[aria-label="Secciones de la asignatura"]{flex-wrap:wrap;overflow:visible;margin-inline:0;padding:0}}
 .exdoctxt{margin-top:8px;padding:12px;border-radius:12px;background:var(--surface-2);font-size:14px;max-height:320px;overflow:auto;white-space:normal}
+.odot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--line);margin-right:7px;vertical-align:1px}.odot.on{background:#2FB66C;box-shadow:0 0 0 3px rgba(47,182,108,.2)}.ontxt{color:#2FB66C}
 .grrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:15px}
 .grrow input{min-height:40px}
 .grtable{display:flex;flex-direction:column;gap:6px;max-width:420px}
@@ -879,7 +880,7 @@ body.docopen{overflow:hidden}
 <div id="modal" class="modal" hidden><div class="box" id="modalBox" role="dialog" aria-modal="true"></div></div>
 <div id="toast" class="toast" role="status" hidden></div>
 
-<script src="/mnema-shim.js?v=0a899fd129"></script>
+<script src="/mnema-shim.js?v=851eb6e08f"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
@@ -963,7 +964,7 @@ const EX_MATERIAL=EX_MATS[0];
 
 /* ---------- estado ---------- */
 const S={subjects:{},materials:{},images:{},langs:{},meta:{streak:{count:0,last:null},log:{},pomos:{},activeId:null,hideExample:false}};
-const V={tab:'inicio',subjView:'list',scrollMem:{},openTopic:null,status:null,review:null,cardView:'repaso',test:null,testCfg:{n:10,types:{test:true,vf:true,corta:true,desarrollo:false},mode:'practica',min:15,dif:'media'},chats:{},tutorMode:'explica',pomo:{mode:'foco',left:1500,total:1500,running:false,t:null},busy:{}};
+const V={tab:'inicio',subjView:'list',scrollMem:{},openTopic:null,status:null,review:null,cardView:'repaso',test:null,testCfg:{n:10,types:{test:true,vf:true,corta:false,desarrollo:false},mode:'practica',min:15,dif:'media'},chats:{},tutorMode:'explica',pomo:{mode:'foco',left:1500,total:1500,running:false,t:null},busy:{}};
 
 function allSubjects(){
   const arr=Object.values(S.subjects).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
@@ -1429,22 +1430,23 @@ function setPomo(mode){const p=V.pomo;clearInterval(p.t);p.running=false;p.mode=
 
 /* ----- TEMARIO ----- */
 /* ---------- Criterio de corrección del examen (por asignatura) ---------- */
-function gradeCfg(s){const g=Object.assign({mode:'normal',pass:5,wrong:0,blank:0,base:0,rows:[],interp:false},s.grading||{});g.rows=(g.rows||[]).filter(r=>r&&isFinite(+r.a)&&isFinite(+r.n)).map(r=>({a:+r.a,n:+r.n})).sort((x,y)=>x.a-y.a);return g}
+function gradeCfg(s){const g=Object.assign({mode:'normal',pass:5,wrong:0,blank:0,base:0,rows:[],interp:false},s.grading||{});if(g.blankAsWrong==null)g.blankAsWrong=!!(+g.blank>0);g.rows=(g.rows||[]).filter(r=>r&&isFinite(+r.a)&&isFinite(+r.n)).map(r=>({a:+r.a,n:+r.n})).sort((x,y)=>x.a-y.a);return g}
 function fracTxt(x){x=+x;const m={0.25:'1/4',0.33:'1/3',0.333:'1/3',0.5:'1/2',1:'1',0.2:'1/5'};const k=Object.keys(m).find(k=>Math.abs(+k-x)<0.005);return k?m[k]:String(x).replace('.',',')}
 function ratioTxt(g,k,what){const w=+g[k]||0;let f=+g[k+'F']||0,b=+g[k+'B'];if(!(f>0&&Math.abs(b/f-w)<1e-6)){f=0;for(let x=1;x<=12;x++){if(Math.abs(w*x-Math.round(w*x))<0.02){f=x;b=Math.round(w*x);break}}if(!f){f=1;b=+w.toFixed(2)}}return 'cada '+(f===1?'':f+' ')+what+(f===1?'':'s')+' resta'+(f===1?'':'n')+' '+String(b).replace('.',',')+' bien'}
 function examQ(s){const g=(s&&s.grading)||{};const a=+g.qMin||0,b=+g.qMax||0;if(!a&&!b)return null;const lo=a||b,hi=Math.max(lo,b||a);return {lo,hi}}
 function examQTxt(r){return r.lo===r.hi?r.lo+' preguntas':'entre '+r.lo+' y '+r.hi+' preguntas'}
 function gradeSummary(s){const g=gradeCfg(s);const eq=examQ(s);const qt=eq?' · examen de '+examQTxt(eq):'';
 
-  if(g.mode==='resta')return ratioTxt(g,'wrong','fallo').replace(/^c/,'C')+(g.blank?' y '+ratioTxt(g,'blank','blanco'):'')+' · aprobado con '+String(g.pass).replace('.',',')+qt;
-  if(g.mode==='tabla')return 'Tabla de equivalencias ('+g.rows.length+' filas'+(g.base?', examen de '+g.base:'')+')'+(g.wrong?' · '+ratioTxt(g,'wrong','fallo'):'')+' · aprobado con '+String(g.pass).replace('.',',')+qt;
+  if(g.mode==='resta')return ratioTxt(g,'wrong','fallo').replace(/^c/,'C')+(g.blankAsWrong?' (los blancos cuentan como fallo)':'')+' · aprobado con '+String(g.pass).replace('.',',')+qt;
+  if(g.mode==='tabla')return 'Tabla de equivalencias ('+g.rows.length+' filas'+(g.base?', examen de '+g.base:'')+')'+(g.wrong?' · '+ratioTxt(g,'wrong','fallo')+(g.blankAsWrong?' (blancos incluidos)':''):'')+' · aprobado con '+String(g.pass).replace('.',',')+qt;
   return 'Cada pregunta vale lo mismo · aprobado con '+String(g.pass).replace('.',',')+qt}
 function gradeOf(s,T){
   const g=gradeCfg(s);const n=T.qs.length||1;let ok=0,bad=0,badClosed=0,blank=0,pts=0;
   T.qs.forEach((q,i)=>{const a=T.ans[i]||{};const isBlank=a.blank||(a.given==null&&!String(a.text||'').trim());const sc=a.score||0;
     if(isBlank){blank++;return}
     pts+=sc;if(sc>=0.6)ok++;else{bad++;if(q.tipo==='test'||q.tipo==='vf')badClosed++}});
-  const pen=(g.mode==='resta'||g.mode==='tabla')?badClosed*(+g.wrong||0)+blank*(+g.blank||0):0;
+  let blankClosed=0;T.qs.forEach((q,i)=>{const a=T.ans[i]||{};if((a.blank||(a.given==null&&!String(a.text||'').trim()))&&(q.tipo==='test'||q.tipo==='vf'))blankClosed++});
+  const pen=(g.mode==='resta'||g.mode==='tabla')?(badClosed+(g.blankAsWrong?blankClosed:0))*(+g.wrong||0):0;
   const net=Math.max(0,pts-pen);let nota;
   if(g.mode==='tabla'&&g.rows.length){
     const eq=g.base?net*g.base/n:net;const r=g.rows;let k=-1;r.forEach((x,ix)=>{if(x.a<=eq+1e-9)k=ix});
@@ -1479,9 +1481,10 @@ function renderGrading(s){
   const ratioOf=k=>{const w=+g[k]||0;if(g[k+'F']>0&&g[k+'B']!=null&&Math.abs(g[k+'B']/g[k+'F']-w)<1e-6)return [g[k+'F'],g[k+'B']];if(!w)return [1,0];for(let f=1;f<=12;f++){const b=w*f;if(Math.abs(b-Math.round(b))<0.02)return [f,Math.round(b)]}return [1,+w.toFixed(2)]};
   const ratio=(k,what)=>{const [f,b]=ratioOf(k);return '<span>Cada</span><input type="number" inputmode="numeric" step="1" min="1" data-grr="'+k+'" data-p="F" value="'+f+'" style="max-width:76px" aria-label="Número de '+what+'"><span><b>'+what+'</b> resta'+(f==1?'':'n')+'</span><input type="number" inputmode="decimal" step="any" min="0" data-grr="'+k+'" data-p="B" value="'+b+'" style="max-width:76px" aria-label="Preguntas bien que se restan"><span>pregunta'+(b==1?'':'s')+' bien</span>'};
   const chips=(k)=>{const [f,b]=ratioOf(k);return '<span class="row" style="gap:6px">'+[[1,1],[2,1],[3,1],[4,1]].map(([cf,cb])=>'<button type="button" class="chip'+(Math.abs((+g[k]||0)-cb/cf)<0.005?' spark':'')+'" data-act="grSet" data-k="'+k+'" data-f="'+cf+'" data-b="'+cb+'">'+cf+' mal → −1</button>').join('')+'</span>'};
+  const blankChk='<label class="check" for="grBlank"><input type="checkbox" id="grBlank" data-grc="blankAsWrong"'+(g.blankAsWrong?' checked':'')+'>Las preguntas en blanco también cuentan como fallo</label><p class="faint" style="margin:-4px 0 0;font-size:13px">'+(g.blankAsWrong?'Una pregunta sin responder resta igual que un fallo.':'Una pregunta sin responder ni suma ni resta.')+'</p>';
   let body='';
   if(g.mode==='normal')body='<p class="muted" style="margin:0;font-size:14px">Cada pregunta vale lo mismo y los fallos no restan: nota = aciertos ÷ preguntas × 10.</p>';
-  if(g.mode==='resta')body='<div class="grrow">'+ratio('wrong','fallos')+'</div><div class="grrow">'+chips('wrong')+'</div><div class="grrow">'+ratio('blank','en blanco')+'<span class="faint">(pon 0 si no restan)</span></div><p class="faint" style="margin:0;font-size:13px">Solo restan las preguntas de tipo test y verdadero/falso.</p>';
+  if(g.mode==='resta')body='<div class="grrow">'+ratio('wrong','fallos')+'</div><div class="grrow">'+chips('wrong')+'</div>'+blankChk+'<p class="faint" style="margin:0;font-size:13px">Solo restan las preguntas de tipo test y verdadero/falso.</p>';
   if(g.mode==='tabla'){
     body='<p class="muted" style="margin:0;font-size:14px">Sube el documento o la foto con la tabla de la profesora y Mnema la rellena sola, o cópiala a mano: cuántos aciertos hacen falta para cada nota. En tus simulacros se ajusta al número de preguntas que tengan.</p>'+
       '<div class="row" style="gap:10px;align-items:center"><button class="btn soft" type="button" data-act="grDocUp"'+(V.grBusy?' disabled':'')+'>Subir documento con la tabla</button>'+(V.grBusy?'<span class="status" role="status"><span class="spin"></span>'+esc(V.grBusy)+'</span>':((s.grading&&s.grading.doc)?'<span class="faint" style="font-size:13px">Leída de «'+esc(s.grading.doc.name)+'»</span>':''))+'<input type="file" id="grDocIn" accept=".pdf,.docx,.txt,.md,image/*" hidden></div>'+
@@ -1490,7 +1493,7 @@ function renderGrading(s){
       (g.rows.length?g.rows:[{a:'',n:''}]).map((r,i)=>'<div class="grr"><input type="number" inputmode="decimal" step="any" min="0" data-grrow="'+i+'" data-f="a" value="'+esc(r.a)+'"><input type="number" inputmode="decimal" step="any" min="0" max="10" data-grrow="'+i+'" data-f="n" value="'+esc(r.n)+'"><button class="btn small ghost" type="button" data-act="grDelRow" data-i="'+i+'" aria-label="Quitar fila">✕</button></div>').join('')+
       '<button class="btn small ghost" type="button" data-act="grAddRow">+ Añadir fila</button></div>'+
       '<label class="check" for="grInterp"><input type="checkbox" id="grInterp" data-grc="interp"'+(g.interp?' checked':'')+'>Entre dos filas, calcular la nota proporcional (si no, se queda la nota de la fila alcanzada)</label>'+
-      '<p class="muted" style="margin:0;font-size:14px">Además, si los fallos o los blancos restan:</p><div class="grrow">'+ratio('wrong','fallos')+'</div><div class="grrow">'+ratio('blank','en blanco')+'<span class="faint">(pon 0 si no restan)</span></div>';
+      '<p class="muted" style="margin:0;font-size:14px">Además, si los fallos restan (pon 0 si no restan):</p><div class="grrow">'+ratio('wrong','fallos')+'</div>'+blankChk;
   }
   const ex=(()=>{const n=30,okN=18,badN=8,blN=4;const T={qs:Array.from({length:n},(_,i)=>({tipo:'test'})),ans:Array.from({length:n},(_,i)=>i<okN?{given:0,score:1}:i<okN+badN?{given:1,score:0}:{given:null})};const r=gradeOf(Object.assign({},s,{grading:g}),T);return 'Ejemplo con 30 preguntas: 18 bien, 8 mal y 4 en blanco → <b>'+r.nota.toFixed(2).replace('.',',')+'</b> ('+(r.pass?'aprobado':'suspenso')+')'})();
   return '<div class="panel stack grpanel"><div><span class="eyebrow">Corrección</span><h3 style="margin:2px 0 0">Cómo se corrige el examen</h3><p class="muted" style="margin:4px 0 0;font-size:14px">Solo se aplica a los <b>simulacros cronometrados</b>; los tests de práctica se puntúan como siempre.</p></div>'+
@@ -1506,7 +1509,7 @@ document.addEventListener('input',e=>{const el=e.target;if(!el||!el.dataset||!V.
   else if(el.dataset.grrow!=null){const i=+el.dataset.grrow;g.rows=g.rows||[];while(g.rows.length<=i)g.rows.push({a:'',n:''});g.rows[i][el.dataset.f]=el.value===''?'':+el.value}
 });
 function grEx(el){const g=V.grDraft.g;{const p=el.closest('.grpanel');const ex=p&&p.querySelector('.grex');if(ex){const s=cur();const n=30;const T={qs:Array.from({length:n},()=>({tipo:'test'})),ans:Array.from({length:n},(_,i)=>i<18?{given:0,score:1}:i<26?{given:1,score:0}:{given:null})};const r=gradeOf(Object.assign({},s,{grading:g}),T);ex.innerHTML='Ejemplo con 30 preguntas: 18 bien, 8 mal y 4 en blanco → <b>'+r.nota.toFixed(2).replace('.',',')+'</b> ('+(r.pass?'aprobado':'suspenso')+')'}}}
-document.addEventListener('change',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.grc&&V.grDraft){V.grDraft.g[el.dataset.grc]=el.checked}});
+document.addEventListener('change',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.grc&&V.grDraft){V.grDraft.g[el.dataset.grc]=el.checked;if(el.dataset.grc==='blankAsWrong')render()}});
 function renderExamen(s){
   const ns=examNotesOf(s);const d=V.exDraft||(V.exDraft={kind:'entra',text:'',scope:''});const ed=V.exEdit&&ns.find(n=>n.id===V.exEdit);
   const days=s.examDate?daysBetween(today(),s.examDate):null;const ek=ed?(V.exEditKind||ed.kind):d.kind;
@@ -2722,7 +2725,7 @@ const ACT={
   planGo:b=>{const it=buildPlan(cur()).items[+b.dataset.i];if(!it)return;
     if(it.go==='tarjetas'){V.tab='tarjetas';V.cardView='repaso';scopeOf(cur()).mode='all';startReview(false)}
     else if(it.go==='temario'){V.tab='temario';V.subjView='detail';if(it.topic){V.openTopic=it.topic;const t=cur().topics.find(x=>x.id===it.topic);render();if(t&&!t.summary&&it.cta==='Resumen')summarize(it.topic);else if(it.cta==='Tarjetas')genCards(it.topic)}else{render();if(it.cta==='Analizar')analyze()}}
-    else if(it.go==='tests'){V.tab='tests';if(it.sim){V.testCfg.mode='simulacro';scopeOf(cur()).mode='all';V.testCfg.n=20;V.testCfg.types={test:true,vf:true,corta:true,desarrollo:true}}else if(it.topic)setScopeOne(cur(),it.topic);V.test=null;render()}
+    else if(it.go==='tests'){V.tab='tests';if(it.sim){V.testCfg.mode='simulacro';scopeOf(cur()).mode='all';V.testCfg.n=20;V.testCfg.types={test:true,vf:true,corta:false,desarrollo:false}}else if(it.topic)setScopeOne(cur(),it.topic);V.test=null;render()}
     window.scrollTo(0,0)},
   pomoToggle:()=>{const p=V.pomo;if(p.running){clearInterval(p.t);p.running=false}else{p.running=true;p.t=setInterval(pomoTick,1000)}render()},
   pomoReset:()=>{setPomo(V.pomo.mode);render()},
@@ -2887,7 +2890,7 @@ const MANUAL=[
  {id:'hoy',icon:'hoy',color:'#0EA5B7',title:'Hoy: tu plan del día',desc:'Qué estudiar hoy y cómo vas.',
   items:[['Plan de hoy','Las tareas que más te ayudan ahora: repasar tarjetas, leer un resumen o hacer un test. Empieza por arriba.'],['Tu semana','Reparte los temas hasta el examen y se reajusta cada día según lo que peor llevas. Los dos últimos días toca simulacro.'],['Racha y dominio','Los días seguidos que has estudiado y cuánto dominas la asignatura.'],['Pomodoro','Bloques de concentración y descanso. Cambia su duración en Mi cuenta › Preferencias.']]},
  {id:'asignaturas',icon:'folder',color:'#F08A24',title:'Asignaturas y carpetas',desc:'Organiza todo como en tu mochila.',
-  items:[['Carpetas','Agrupa tus asignaturas por curso, trimestre u oposición con **+ Nueva carpeta**. Puedes renombrarlas, plegarlas o eliminarlas.'],['Abrir y editar','En la tarjeta de cada asignatura, **Abrir** te lleva a su **Hoy** y **Editar** a su contenido, donde cambias el nombre, la fecha del examen, el color o la carpeta. Para **eliminarla**, entra en Editar.'],['Asignaturas superadas','Pulsa **Marcar como superada** en su tarjeta y escribe tu nota. Sigue en su carpeta con la nota a la vista, pero ya no sale en **Elige una asignatura…** ni en Inicio. Para desmarcarla o cambiar la nota, entra en **Editar**.'],['Asignatura › Bloque › Tema','Cada asignatura se divide en **temas**, y los temas se pueden agrupar en **bloques** (opcional). Los archivos se suben **dentro de un tema** o, si valen para varios temas, **en el bloque** con «Subir archivos» (sin clasificarlos en un tema).'],['Indicaciones del examen','En cada asignatura, la pestaña **Examen** guarda lo que diga la profesora: qué **entra**, qué **no entra**, qué es **importante** y otras indicaciones, de toda la asignatura o de un tema o bloque. También puedes **subir el documento** de la profesora y Mnema saca de él las indicaciones. Mnema lo tiene en cuenta en tests, tarjetas, resúmenes, mapas, pódcast y tutor. Ahí también eliges **cómo se corrige el examen**: normal, los fallos (y blancos) restan —por ejemplo, **cada 3 fallos restan 1 bien**—, o una tabla de equivalencias de aciertos a nota (puedes subir el documento o la foto de la tabla y Mnema la lee). También puedes poner **cuántas preguntas tendrá el examen**, un número fijo o un rango (de 40 a 50, por ejemplo), y tus simulacros saldrán con ese número de preguntas. Todo esto se aplica solo a los simulacros cronometrados (los tests de práctica no cambian).'],['Biblioteca','En cada asignatura, la pestaña **Biblioteca** reúne los archivos que tú has subido: abrir el original, leer y subrayar, renombrar, mover a otro tema, reemplazar o quitar.'],['Cambiar de asignatura','Usa el selector de arriba del menú (o de la barra superior en el móvil).']]},
+  items:[['Carpetas','Agrupa tus asignaturas por curso, trimestre u oposición con **+ Nueva carpeta**. Puedes renombrarlas, plegarlas o eliminarlas.'],['Abrir y editar','En la tarjeta de cada asignatura, **Abrir** te lleva a su **Hoy** y **Editar** a su contenido, donde cambias el nombre, la fecha del examen, el color o la carpeta. Para **eliminarla**, entra en Editar.'],['Asignaturas superadas','Pulsa **Marcar como superada** en su tarjeta y escribe tu nota. Sigue en su carpeta con la nota a la vista, pero ya no sale en **Elige una asignatura…** ni en Inicio. Para desmarcarla o cambiar la nota, entra en **Editar**.'],['Asignatura › Bloque › Tema','Cada asignatura se divide en **temas**, y los temas se pueden agrupar en **bloques** (opcional). Los archivos se suben **dentro de un tema** o, si valen para varios temas, **en el bloque** con «Subir archivos» (sin clasificarlos en un tema).'],['Indicaciones del examen','En cada asignatura, la pestaña **Examen** guarda lo que diga la profesora: qué **entra**, qué **no entra**, qué es **importante** y otras indicaciones, de toda la asignatura o de un tema o bloque. También puedes **subir el documento** de la profesora y Mnema saca de él las indicaciones. Mnema lo tiene en cuenta en tests, tarjetas, resúmenes, mapas, pódcast y tutor. Ahí también eliges **cómo se corrige el examen**: normal, los fallos restan —por ejemplo, **cada 3 fallos restan 1 bien**, y puedes marcar si las preguntas **en blanco cuentan como fallo** o ni suman ni restan—, o una tabla de equivalencias de aciertos a nota (puedes subir el documento o la foto de la tabla y Mnema la lee). También puedes poner **cuántas preguntas tendrá el examen**, un número fijo o un rango (de 40 a 50, por ejemplo), y tus simulacros saldrán con ese número de preguntas. Todo esto se aplica solo a los simulacros cronometrados (los tests de práctica no cambian).'],['Biblioteca','En cada asignatura, la pestaña **Biblioteca** reúne los archivos que tú has subido: abrir el original, leer y subrayar, renombrar, mover a otro tema, reemplazar o quitar.'],['Cambiar de asignatura','Usa el selector de arriba del menú (o de la barra superior en el móvil).']]},
  {id:'temas',icon:'book',color:'#8B5CF6',title:'Resúmenes, mapas, pódcast y tablas',desc:'Cuatro formas de estudiar cada tema.',
   items:[['Resumen','Lo esencial del tema, con los conceptos clave ==resaltados==. Puedes escucharlo en voz alta y marcarlo como leído.'],['Mapa mental','Las ideas del tema y cómo se conectan, de un vistazo.'],['Pódcast','Lucía y Marcos repasan el tema contigo con voces naturales. Ideal para andando o en el bus. Puedes cambiar la velocidad.'],['Tabla','Compara autores, etapas o tipos punto por punto.']],
   tip:'Todo sale solo de tu temario. Si algo no te convence, pulsa «Rehacer».'},
@@ -3010,7 +3013,7 @@ function onAccountChange(el){
   return false;
 }
 /* ---------- Administración ---------- */
-V.adm={tab:'resumen',q:'',filter:'all',msg:'open',cache:{},loading:{}};
+V.adm={tab:'resumen',q:'',filter:'all',sort:'',msg:'open',cache:{},loading:{}};
 const ADM=()=>window.mnemaAdmin;
 function admLoad(key,fn){
   const A=V.adm;if(key in A.cache)return A.cache[key];
@@ -3021,6 +3024,11 @@ function admReset(){V.adm.cache={}}
 const fmtWhen=d=>{if(!d)return '—';const x=new Date(d);return x.toLocaleDateString('es-ES',{day:'numeric',month:'short',year:'numeric'})+' · '+x.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})};
 const fmtAgo=d=>{if(!d)return 'nunca';const m=Math.round((Date.now()-new Date(d))/60000);if(m<2)return 'ahora';if(m<60)return 'hace '+m+' min';const h=Math.round(m/60);if(h<24)return 'hace '+h+' h';const dd=Math.round(h/24);return 'hace '+dd+(dd===1?' día':' días')};
 const ROLE_L={superadmin:'Superadmin',admin:'Admin',user:'Usuario'};
+const durTxt=sec=>{sec=+sec||0;if(sec<60)return sec?'menos de 1 min':'0 min';const m=Math.round(sec/60);if(m<60)return m+' min';const h=Math.floor(m/60),r=m%60;return h+' h'+(r?' '+String(r).padStart(2,'0')+' min':'')};
+const hhmm=d=>d?new Date(d).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}):'';
+const onlineDot=u=>u.online?'<span class="odot on" title="En línea ahora"></span>':'<span class="odot" title="Desconectada"></span>';
+function actBars(days,n,label){const map={};(days||[]).forEach(x=>{map[x.d]=x});const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'});const arr=[];for(let i=n-1;i>=0;i--){const k=fmt.format(new Date(Date.now()-i*86400000));arr.push({d:k,s:(map[k]&&(map[k].s!=null?map[k].s:0))||0,u:map[k]&&map[k].u})}
+  const max=Math.max(60,...arr.map(x=>x.s));return '<div class="sparkbars" role="img" aria-label="'+esc(label)+'">'+arr.map(x=>'<i title="'+esc(fmtDate(x.d))+': '+esc(durTxt(x.s))+(x.u!=null?' · '+x.u+' persona'+(x.u===1?'':'s'):'')+'" style="height:'+Math.max(2,Math.round(x.s/max*100))+'%"></i>').join('')+'</div><div class="row faint" style="justify-content:space-between;font-size:12.5px"><span>'+esc(fmtDate(arr[0].d))+'</span><span>Hoy</span></div>'}
 function admAvatar(u){return '<span class="avatar" aria-hidden="true">'+(u.avatarUrl?'<img src="'+esc(u.avatarUrl)+'" alt="">':esc(initials({displayName:u.displayName,username:u.username}).toUpperCase()))+'</span>'}
 const loadingHtml='<div class="panel"><p class="muted" style="margin:0"><span class="spin"></span> Cargando…</p></div>';
 const errHtml=e=>'<div class="status err">'+esc(e)+'</div>';
@@ -3045,7 +3053,12 @@ function admResumen(st){
   const tile=(v,k,sub)=>'<div class="tile"><div class="v num">'+v+'</div><div class="k">'+k+'</div>'+(sub?'<div class="s">'+sub+'</div>':'')+'</div>';
   const max=Math.max(1,...st.signupsPerDay.map(d=>d.n));
   const up=st.system.uptimeS;const upTxt=up<3600?Math.round(up/60)+' min':up<86400?Math.round(up/3600)+' h':Math.round(up/86400)+' días';
-  return '<section class="stack" style="gap:14px"><h2 class="sec">Personas</h2><div class="tiles">'+
+  const A=st.activity||{onlineNow:[],perDay:{},top7:[]};const pd=Object.entries(A.perDay||{}).map(([d,x])=>({d,s:x.s,u:x.u}));
+  const act='<section class="stack" style="gap:14px"><h2 class="sec">Actividad</h2><div class="tiles">'+tile(A.onlineNow.length,'En línea ahora','')+tile(A.todayUsers||0,'Han entrado hoy','')+tile(durTxt(A.todayS),'Tiempo de uso hoy','entre todas las cuentas')+tile(durTxt(A.weekUsers?Math.round(A.weekS/A.weekUsers/7):0),'Media al día por persona','últimos 7 días, '+(A.weekUsers||0)+' persona'+(A.weekUsers===1?'':'s'))+'</div>'+
+    '<div class="panel stack"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Ahora mismo</h3><button class="btn small ghost" type="button" data-act="admRefresh">Actualizar</button></div>'+(A.onlineNow.length?'<div class="ulist">'+A.onlineNow.map(u=>'<button class="urow" type="button" data-act="admUser" data-id="'+esc(u.id)+'">'+admAvatar(u)+'<span class="who"><b><span class="odot on"></span>'+esc(u.displayName||u.username)+'</b><small>'+esc(u.where||'En Mnema')+' · '+esc(u.device||'')+'</small><small>Conectada desde las '+hhmm(u.sessStart)+' ('+durTxt((Date.now()-new Date(u.sessStart))/1000)+')</small></span></button>').join('')+'</div>':'<p class="faint" style="margin:0">No hay nadie conectado ahora mismo.</p>')+'</div>'+
+    '<div class="panel stack"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Tiempo de uso, últimos 30 días</h3><span class="chip">Total de todas las cuentas</span></div>'+actBars(pd,30,'Tiempo de uso por día en los últimos 30 días')+'</div>'+
+    (A.top7&&A.top7.length?'<div class="panel stack"><h3 style="margin:0">Quién más la ha usado esta semana</h3><div class="ulist">'+A.top7.map((u,i)=>'<button class="urow" type="button" data-act="admUser" data-id="'+esc(u.id)+'"><span class="avatar" aria-hidden="true">'+(i+1)+'</span><span class="who"><b>'+esc(u.displayName||u.username)+'</b><small>@'+esc(u.username)+'</small></span><span class="chip">'+durTxt(u.s)+'</span></button>').join('')+'</div></div>':'')+'</section>';
+  return act+'<section class="stack" style="gap:14px"><h2 class="sec">Personas</h2><div class="tiles">'+
     tile(u.total,'Cuentas',u.new7+' nuevas esta semana')+tile(u.active7,'Activas 7 días',u.active30+' en 30 días')+tile(u.admins,'En administración','')+tile(u.suspended,'Suspendidas','')+tile(u.deleteSuggested,'Eliminación sugerida','')+tile(st.messagesOpen,'Mensajes sin atender','')+'</div></section>'+
     '<section class="panel stack"><div class="row" style="justify-content:space-between"><h2 class="sec">Altas en los últimos 30 días</h2><span class="chip">'+u.new30+' en total</span></div><div class="sparkbars" role="img" aria-label="Altas por día en los últimos 30 días">'+st.signupsPerDay.map(d=>'<i title="'+esc(d.date)+': '+d.n+'" style="height:'+Math.max(2,Math.round(d.n/max*100))+'%"></i>').join('')+'</div><div class="row faint" style="justify-content:space-between;font-size:12.5px"><span>'+esc(fmtDate(st.signupsPerDay[0].date))+'</span><span>Hoy</span></div></section>'+
     '<section class="stack" style="gap:14px"><h2 class="sec">Contenido</h2><div class="tiles">'+tile(c.subjects,'Asignaturas','')+tile(c.files,'Archivos de temario','')+tile(c.cards,'Tarjetas','')+tile(c.groups,'Grupos de estudio','')+tile(c.images,'Imágenes','')+'</div></section>'+
@@ -3075,14 +3088,14 @@ function admFunciones(){
       '<div class="row" style="justify-content:flex-end">'+(changed?'<button class="btn ghost" type="button" data-act="admFeatReset" data-k="'+k+'">Deshacer</button>':'')+'<button class="btn" type="button" data-act="admFeatSave" data-k="'+k+'"'+(changed&&!V.busy['feat_'+k]?'':' disabled')+'>'+(V.busy['feat_'+k]?'<span class="spin"></span>Guardando…':'Guardar')+'</button>'+'</div></div>'}).join('')+'</div>';
 }
 function admUsuarios(){
-  const key='users:'+V.adm.q+':'+V.adm.filter;const list=admLoad(key,()=>ADM().users(V.adm.q,V.adm.filter));
-  const filters=[['all','Todas'],['active','Activas (7 días)'],['admins','Administración'],['suspended','Suspendidas'],['delete_suggested','Eliminación sugerida'],['no_email','Sin correo']];
-  const tools='<div class="row"><label class="sr" for="admQ">Buscar</label><input type="search" id="admQ" placeholder="Buscar por nombre, usuario o correo" value="'+esc(V.adm.q)+'" style="flex:1;min-width:200px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:42px"><label class="sr" for="admFilter">Filtrar</label><select id="admFilter">'+filters.map(([v,l])=>'<option value="'+v+'"'+(V.adm.filter===v?' selected':'')+'>'+l+'</option>').join('')+'</select>'+(V.me&&V.me.isSuperadmin?'<button class="btn" type="button" data-act="admNewUser">+ Nueva cuenta</button>':'')+'</div>';
+  const key='users:'+V.adm.q+':'+V.adm.filter+':'+(V.adm.sort||'');const list=admLoad(key,()=>ADM().users(V.adm.q,V.adm.filter,V.adm.sort));
+  const filters=[['all','Todas'],['online','En línea ahora'],['today','Han entrado hoy'],['active','Activas (7 días)'],['admins','Administración'],['suspended','Suspendidas'],['delete_suggested','Eliminación sugerida'],['no_email','Sin correo']];
+  const tools='<div class="row"><label class="sr" for="admQ">Buscar</label><input type="search" id="admQ" placeholder="Buscar por nombre, usuario o correo" value="'+esc(V.adm.q)+'" style="flex:1;min-width:200px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:42px"><label class="sr" for="admFilter">Filtrar</label><select id="admFilter">'+filters.map(([v,l])=>'<option value="'+v+'"'+(V.adm.filter===v?' selected':'')+'>'+l+'</option>').join('')+'</select><label class="sr" for="admSort">Ordenar</label><select id="admSort">'+[['','Por rol y alta'],['recent','Actividad más reciente'],['time','Más tiempo esta semana']].map(([v,l])=>'<option value="'+v+'"'+((V.adm.sort||'')===v?' selected':'')+'>'+l+'</option>').join('')+'</select>'+(V.me&&V.me.isSuperadmin?'<button class="btn" type="button" data-act="admNewUser">+ Nueva cuenta</button>':'')+'</div>';
   let inner;
   if(!list)inner='<p class="muted" style="margin:0"><span class="spin"></span> Cargando…</p>';
   else if(list.error)inner=errHtml(list.error);
   else if(!list.length)inner='<div class="empty"><b>Nadie por aquí</b><p class="muted">No hay cuentas que coincidan.</p></div>';
-  else inner='<div class="ulist">'+list.map(u=>'<button class="urow" type="button" data-act="admUser" data-id="'+esc(u.id)+'">'+admAvatar(u)+'<span class="who"><b>'+esc(u.displayName||u.username)+'</b><small>@'+esc(u.username)+' · '+esc(u.email||'sin correo')+'</small><small>Última vez '+fmtAgo(u.lastSeenAt)+' · '+u.subjects+' asignatura'+(u.subjects===1?'':'s')+'</small></span><span class="row" style="gap:6px;justify-content:flex-end">'+(u.role!=='user'?'<span class="role '+u.role+'">'+ROLE_L[u.role]+'</span>':'')+(u.suspendedAt?'<span class="chip bad">Suspendida</span>':'')+(u.deleteSuggestedAt?'<span class="chip warn">Eliminar</span>':'')+'</span></button>').join('')+'</div>';
+  else inner='<div class="ulist">'+list.map(u=>'<button class="urow" type="button" data-act="admUser" data-id="'+esc(u.id)+'">'+admAvatar(u)+'<span class="who"><b>'+onlineDot(u)+esc(u.displayName||u.username)+'</b><small>@'+esc(u.username)+' · '+esc(u.email||'sin correo')+'</small><small>'+(u.online?'<b class="ontxt">En línea</b>'+(u.onlineWhere?' · '+esc(u.onlineWhere):''):'Última vez '+fmtAgo(u.lastSeenAt))+' · hoy '+durTxt(u.todayS)+' · 7 días '+durTxt(u.weekS)+' · '+u.subjects+' asignatura'+(u.subjects===1?'':'s')+'</small></span><span class="row" style="gap:6px;justify-content:flex-end">'+(u.role!=='user'?'<span class="role '+u.role+'">'+ROLE_L[u.role]+'</span>':'')+(u.suspendedAt?'<span class="chip bad">Suspendida</span>':'')+(u.deleteSuggestedAt?'<span class="chip warn">Eliminar</span>':'')+'</span></button>').join('')+'</div>';
   return '<section class="panel stack">'+tools+inner+'</section>';
 }
 function admMensajes(){
@@ -3148,6 +3161,15 @@ async function shareSync(){
 }
 setInterval(()=>{if(!document.hidden)shareSync()},15*60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(shareSync,2000)});
+
+/* tiempo de uso: un latido por minuto mientras la app está a la vista y la persona la usa */
+let actLast=Date.now();['pointerdown','keydown','wheel','touchstart','scroll'].forEach(ev=>addEventListener(ev,()=>{actLast=Date.now()},{passive:true,capture:true}));
+function whereNow(){try{const T=V.test;if(T&&T.qs&&T.qs.length&&!T.done)return T.mode==='simulacro'?'Haciendo un simulacro':'Haciendo un test';if(V.review)return 'Repasando tarjetas';if(V.game)return 'Jugando';
+  if(V.lang&&V.lang.A&&!V.lang.A.res)return 'Idiomas · haciendo un ejercicio';const b=document.querySelector('.tab[data-tab="'+V.tab+'"] span');const t=(b&&b.textContent)||({admin:'Administración',ajustes:'Ajustes',ayuda:'Manual'})[V.tab]||V.tab||'';return String(t).slice(0,60)}catch(e){return ''}}
+function actPing(){if(!window.mnemaPing||!V.me||document.hidden)return;if(Date.now()-actLast>4*60000)return;window.mnemaPing.ping(whereNow(),matchMedia('(display-mode: standalone)').matches||navigator.standalone)}
+setInterval(actPing,60000);setTimeout(actPing,3000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(window.mnemaPing&&V.me)window.mnemaPing.ping(whereNow())}else{actLast=Date.now();actPing()}});
+addEventListener('pagehide',()=>{if(window.mnemaPing&&V.me)window.mnemaPing.bye()});
 
 /* superadministradora: enviar una asignatura a otra cuenta */
 async function shareSubjectModal(opts){
@@ -3218,7 +3240,11 @@ async function admUserModal(id){
   openModal('<div class="row" style="gap:14px;flex-wrap:nowrap">'+admAvatar(u).replace('class="avatar"','class="avatar" style="width:56px;height:56px;font-size:20px"')+'<div style="min-width:0"><h3 style="overflow-wrap:anywhere">'+esc(u.displayName||u.username)+'</h3><span class="muted" style="font-size:14px;overflow-wrap:anywhere">@'+esc(u.username)+' · <span style="user-select:all">'+esc(u.email||'sin correo')+'</span></span></div></div>'+
     '<div class="row" style="gap:6px"><span class="role '+u.role+'">'+ROLE_L[u.role]+'</span>'+(u.suspendedAt?'<span class="chip bad">Suspendida</span>':'<span class="chip good">Activa</span>')+'</div>'+
     '<div class="tiles" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'+[['Asignaturas',u.subjects],['Archivos',u.files],['Tarjetas',u.cards],['Grupos',u.groups]].map(([k,v])=>'<div class="tile" style="padding:12px"><div class="v num" style="font-size:22px">'+v+'</div><div class="k" style="font-size:12.5px">'+k+'</div></div>').join('')+'</div>'+
-    '<div class="faint" style="font-size:13.5px">Alta: '+fmtWhen(u.createdAt)+'<br>Última vez: '+fmtAgo(u.lastSeenAt)+'</div>'+
+    '<div class="stack" style="gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px"><div class="row" style="justify-content:space-between;gap:8px"><b>'+onlineDot(u)+(u.online?'En línea ahora':'Desconectada')+'</b><span class="faint" style="font-size:13px">'+(u.online?(u.onlineWhere?esc(u.onlineWhere)+' · ':'')+'desde las '+hhmm(u.sessStart)+' ('+durTxt((Date.now()-new Date(u.sessStart))/1000)+')':'Última vez '+fmtAgo(u.onlineAt||u.lastSeenAt))+'</span></div>'+
+      '<div class="tiles" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'+[['Hoy',durTxt(u.todayS)],['7 días',durTxt(u.weekS)],['30 días',durTxt(u.monthS)],['En total',durTxt(u.totalS)]].map(([k,v])=>'<div class="tile" style="padding:10px"><div class="v num" style="font-size:18px">'+v+'</div><div class="k" style="font-size:12.5px">'+k+'</div></div>').join('')+'</div>'+
+      (u.days&&u.days.length?actBars(u.days,30,'Tiempo de uso por día'):'<p class="faint" style="margin:0;font-size:13px">Todavía no hay registro de tiempo de uso (se empieza a contar desde hoy).</p>')+
+      '<div class="faint" style="font-size:13px">'+u.sessions+' sesi'+(u.sessions===1?'ón':'ones')+(u.sessions?' · media '+durTxt(u.totalS/u.sessions)+' por sesión':'')+' · '+(u.daysActive30||0)+' de 30 días con actividad'+(u.device?' · '+esc(u.device):'')+(u.firstDay?' · contando desde el '+esc(fmtDate(u.firstDay)):'')+'</div></div>'+
+    '<div class="tiles" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'+[['Tests hechos',u.tests||0],['Preguntas en banco',(u.bankQs||0).toLocaleString('es-ES')],['Espacio',(u.storageKB>=1024?(u.storageKB/1024).toFixed(1).replace('.',',')+' MB':(u.storageKB||0)+' KB')],['Alta',new Date(u.createdAt).toLocaleDateString('es-ES',{day:'numeric',month:'short',year:'2-digit'})]].map(([k,v])=>'<div class="tile" style="padding:12px"><div class="v num" style="font-size:18px">'+v+'</div><div class="k" style="font-size:12.5px">'+k+'</div></div>').join('')+'</div>'+
     (u.suspendedAt?'<div class="status err">Suspendida el '+fmtWhen(u.suspendedAt)+(u.suspendReason?'. Motivo: '+esc(u.suspendReason):'')+'</div>':'')+
     (u.deleteSuggestedAt?'<div class="banner"><span class="chip warn">Eliminación sugerida</span><span class="t">Por '+esc(u.deleteSuggestedBy||'administración')+' · '+esc(u.deleteSuggestedReason||'')+'</span></div>':'')+
     (self?'<p class="muted" style="margin:0">Esta es tu cuenta. Gestiónala desde «Mi cuenta».</p>':prot?'<p class="muted" style="margin:0">'+(u.role==='superadmin'?'La cuenta de la superadministradora está protegida.':'Solo la superadministradora puede actuar sobre otros administradores.')+'</p>':'')+
@@ -3250,6 +3276,7 @@ Object.assign(ACT,{
     catch(e){toast((e&&e.message)||'No se pudo guardar.')}V.busy['feat_'+k]=false;render()},
   admTab:b=>{V.adm.tab=b.dataset.v;if(b.dataset.v==='resumen')delete V.adm.cache.stats;render()},
   admUser:b=>admUserModal(b.dataset.id),
+  admRefresh:()=>{delete V.adm.cache.stats;render()},
   admNewUser:()=>admUserForm(null),
   shareToUser:b=>shareSubjectModal({from:V.me,sid:b.dataset.sid}),
   admAdmins:()=>{V.adm.tab='usuarios';V.adm.filter='admins';V.adm.q='';render()},
@@ -3262,7 +3289,8 @@ let admQT=null;let manQT=null;
 let featQT=null;document.addEventListener('input',e=>{if(e.target.id==='featQ'){clearTimeout(featQT);const v=e.target.value;featQT=setTimeout(()=>{V.adm.featQ=v.trim();render();const q=$('#featQ');if(q){q.focus();try{q.setSelectionRange(v.length,v.length)}catch(_){}}},350)}});
 document.addEventListener('input',e=>{if(e.target.id==='manQ'){clearTimeout(manQT);const v=e.target.value;manQT=setTimeout(()=>{V.manQ=v;render();const q=$('#manQ');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},200)}});
 document.addEventListener('input',e=>{if(e.target.id==='admQ'){clearTimeout(admQT);const v=e.target.value;admQT=setTimeout(()=>{V.adm.q=v.trim();render();const q=$('#admQ');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},350)}});
-document.addEventListener('change',e=>{if(e.target.id==='admFilter'){V.adm.filter=e.target.value;render()}});
+document.addEventListener('change',e=>{if(e.target.id==='admFilter'){V.adm.filter=e.target.value;render()}if(e.target.id==='admSort'){V.adm.sort=e.target.value;render()}});
+setInterval(()=>{if(V.tab==='admin'&&!document.hidden&&$('#modal').hidden&&(V.adm.tab==='resumen'||V.adm.tab==='usuarios')){const c=V.adm.cache;Object.keys(c).forEach(k=>{if(k==='stats'||k.startsWith('users:'))delete c[k]});admLoad(V.adm.tab==='resumen'?'stats':'users:'+V.adm.q+':'+V.adm.filter+':'+(V.adm.sort||''),()=>V.adm.tab==='resumen'?ADM().stats():ADM().users(V.adm.q,V.adm.filter,V.adm.sort))}},45000);
 document.addEventListener('change',e=>{const id=e.target&&e.target.id;if(!V.qbv)return;if(id==='qbT'){V.qbv.t=e.target.value;V.qbv.n=40;render()}else if(id==='qbTy'){V.qbv.ty=e.target.value;V.qbv.n=40;render()}else if(id==='qbD'){V.qbv.d=e.target.value;V.qbv.n=40;render()}});
 let qbQT=null;document.addEventListener('input',e=>{if(!e.target||e.target.id!=='qbQ'||!V.qbv)return;V.qbv.q=e.target.value;V.qbv.n=40;clearTimeout(qbQT);qbQT=setTimeout(()=>{render();const i=document.getElementById('qbQ');if(i){i.focus();const n=i.value.length;try{i.setSelectionRange(n,n)}catch(x){}}},350)});
 /* ---------- Asignaturas y carpetas ---------- */
@@ -3594,7 +3622,7 @@ Object.assign(ACT,{
   grSave:()=>{const s=cur();if(!s||!V.grDraft)return;const g=V.grDraft.g;
     const rows=(g.rows||[]).filter(r=>r.a!==''&&r.n!==''&&isFinite(+r.a)&&isFinite(+r.n)).map(r=>({a:+r.a,n:Math.min(10,+r.n)})).sort((x,y)=>x.a-y.a);
     if(g.mode==='tabla'&&!rows.length){toast('Añade al menos una fila a la tabla.');return}
-    s.grading={mode:g.mode,pass:+g.pass||5,wrong:+g.wrong||0,blank:+g.blank||0,wrongF:+g.wrongF||0,wrongB:+g.wrongB||0,blankF:+g.blankF||0,blankB:+g.blankB||0,qMin:Math.max(0,Math.round(+g.qMin||0)),qMax:Math.max(0,Math.round(+g.qMax||0)),base:+g.base||0,rows,interp:!!g.interp,doc:(s.grading&&s.grading.doc)||null};saveSubject(s);V.grDraft=null;render();toast('Criterio guardado. Tus simulacros se corregirán así.')},
+    s.grading={mode:g.mode,pass:+g.pass||5,wrong:+g.wrong||0,blank:0,blankAsWrong:!!g.blankAsWrong,wrongF:+g.wrongF||0,wrongB:+g.wrongB||0,qMin:Math.max(0,Math.round(+g.qMin||0)),qMax:Math.max(0,Math.round(+g.qMax||0)),base:+g.base||0,rows,interp:!!g.interp,doc:(s.grading&&s.grading.doc)||null};saveSubject(s);V.grDraft=null;render();toast('Criterio guardado. Tus simulacros se corregirán así.')},
   blankQ:()=>{const T=V.test;if(!T)return;T.ans[T.i]={given:null,text:'',blank:true,checked:true,score:0,verdict:'En blanco'};if(T.i>=T.qs.length-1)finishTest();else{T.i++;render();window.scrollTo(0,0)}},
   exCancel:()=>{V.exEdit=null;V.exEditKind=null;render()},
   exDel:b=>{const s=cur();openModal('<h3>¿Quitar esta indicación?</h3><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn danger" type="button" data-mact="ok">Quitar</button></div>',bx=>{bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;closeModal();if(a.dataset.mact==='ok'){s.examNotes=examNotesOf(s).filter(n=>n.id!==b.dataset.id);saveSubject(s);render();toast('Indicación quitada.')}}})},
