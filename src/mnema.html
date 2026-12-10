@@ -1232,16 +1232,17 @@ function closeTarget(){
   const s=cur();
   if(V.tab==='tests'&&V.test)return 'tests';
   if(V.tab==='tarjetas'&&(V.review||V.game))return 'tarjetas';
-  if(V.tab==='temario'&&V.subjView==='detail'){if(V.readMat||V.openTopic)return 'fold';if(V.subjTab==='biblioteca'||V.subjTab==='examen')return 'temarioTab';return 'list'}
+  if(V.tab==='temario'&&V.subjView==='detail'){if(V.readMat||V.openTopic)return 'fold';if(V.subjTab==='biblioteca'||V.subjTab==='examen')return 'temarioTab';return s?'subjHoy':'list'}
   if(V.tab==='cuenta'&&V.manSec)return 'manual';
   if(V.tab==='idiomas'){if(V.lang&&V.lang.A)return 'langHome';if(V.lang&&V.lang.code&&V.lang.sec&&V.lang.sec!=='home')return 'langSecHome';if(V.lang&&V.lang.code)return 'langs';return 'inicio'}
-  if(['tests','tarjetas','tutor','progreso'].includes(V.tab))return s?'contenido':'hoy';
+  if(['tests','tarjetas','tutor','progreso'].includes(V.tab))return s?'subjHoy':'list';
+  if(V.tab==='hoy')return 'list';
   if(V.tab==='temario')return 'inicio';
   if(V.tab==='inicio')return null;
   return 'inicio';
 }
 function closeLabel(){const t=closeTarget();if(!t)return '';const s=cur();
-  const M={tests:'Tests',tarjetas:'Tarjetas',fold:'Temario',temarioTab:'Temario',list:'Asignaturas',manual:'Manual',contenido:s?s.name:'Contenido',inicio:'Inicio',langs:'Idiomas',langSecHome:V.lang&&V.lang.code?LANGS[V.lang.code].name:'Idiomas'};
+  const M={tests:'Tests',tarjetas:'Tarjetas',fold:'Temario',temarioTab:'Temario',list:'Asignaturas',manual:'Manual',contenido:s?s.name:'Contenido',subjHoy:s?s.name:'Hoy',inicio:'Inicio',langs:'Idiomas',langSecHome:V.lang&&V.lang.code?LANGS[V.lang.code].name:'Idiomas'};
   if(t==='fold'&&V.readMat)return 'Tema';
   if(t==='langHome'){const sc=V.lang&&lSecs().find(x=>x.s===(V.lang.sec||'home'));return sc&&sc.s!=='home'?sc.t:(V.lang&&V.lang.code?LANGS[V.lang.code].name:'Idiomas')}
   return M[t]||'Volver'}
@@ -1254,6 +1255,7 @@ function closeUp(){
   else if(t==='temarioTab'){V.subjTab='temario'}
   else if(t==='list'){V.test=null;V.review=null;V.game=null;V.tab='temario';V.subjView='list'}
   else if(t==='manual'){V.manSec=null}
+  else if(t==='subjHoy'){V.test=null;V.review=null;V.game=null;V.tab='hoy'}
   else if(t==='langHome'){if(V.lang.A&&!V.lang.A.res&&V.lang.view==='attempt'){ACT.lSaveExit();return}lStopAudio();V.lang.A=null;V.lang.view='home';V.lang.rv=null}
   else if(t==='langSecHome'){V.lang.sec='home'}
   else if(t==='langs'){lStopAudio();V.lang={code:null,view:'home'}}
@@ -1266,7 +1268,7 @@ function pageHead(s){const f=PAGE[V.tab];if(!f)return '';const [t,sub,eb]=f(s||{
   const closeB=closeLabel()?'<button class="closebtn" type="button" data-act="closeToHoy" title="Volver a '+esc(closeLabel())+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span class="cl">'+esc(closeLabel())+'</span></button>':'';
   const SEC={hoy:'Hoy',tarjetas:'Tarjetas',tests:'Tests',tutor:'Tutor',progreso:'Progreso'};const sl='<span aria-hidden="true">/</span>';
   let path='';
-  if(detail||(SEC[V.tab]&&s&&s.id))path='<nav class="crumb2" aria-label="Ruta"><button type="button" data-act="backToList">Asignaturas</button>'+(folderOf(s)?sl+'<span>'+esc(folderOf(s).name)+'</span>':'')+sl+(detail?'<b>'+esc(s.name)+'</b>':'<button type="button" data-act="openSubject" data-sid="'+esc(s.id)+'">'+esc(s.name)+'</button>'+sl+'<b>'+SEC[V.tab]+'</b>')+'</nav>';
+  if(detail||(SEC[V.tab]&&s&&s.id))path='<nav class="crumb2" aria-label="Ruta"><button type="button" data-act="backToList">Asignaturas</button>'+(folderOf(s)?sl+'<span>'+esc(folderOf(s).name)+'</span>':'')+sl+(detail?'<button type="button" data-act="openSubjHoy" data-sid="'+esc(s.id)+'">'+esc(s.name)+'</button>'+sl+'<b>Contenido</b>':(V.tab==='hoy'?'<b>'+esc(s.name)+'</b>':'<button type="button" data-act="openSubjHoy" data-sid="'+esc(s.id)+'">'+esc(s.name)+'</button>'+sl+'<b>'+SEC[V.tab]+'</b>'))+'</nav>';
   else if(V.tab==='idiomas'&&V.lang&&V.lang.code){const sc=lSecs().find(x=>x.s===(V.lang.sec||'home'));const inSec=sc&&sc.s!=='home';
     path='<nav class="crumb2" aria-label="Ruta"><button type="button" data-act="lRoot">Idiomas</button>'+sl+((inSec||V.lang.A)?'<button type="button" data-act="lSecGo" data-s="home">'+esc(LANGS[V.lang.code].name)+'</button>':'<b>'+esc(LANGS[V.lang.code].name)+'</b>')+(inSec?sl+(V.lang.A?'<button type="button" data-act="lSecGo" data-s="'+esc(sc.s)+'">'+esc(sc.t)+'</button>':'<b>'+esc(sc.t)+'</b>'):'')+(V.lang.A?sl+'<b>'+esc(V.lang.view==='result'?'Corrección':'Ejercicio')+'</b>':'')+'</nav>'}
   const crumb='<div class="navrow">'+(path||'<span></span>')+closeB+'</div>';
@@ -3005,6 +3007,7 @@ const SUBJ_COLORS=['#4A7DFF','#17A673','#F08A24','#E0457B','#8B5CF6','#0EA5B7','
 function subjColor(s){return s.color||SUBJ_COLORS[Math.abs([...String(s.id)].reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7))%SUBJ_COLORS.length]}
 function folders(){S.meta.folders=S.meta.folders||[];return S.meta.folders}
 function folderOf(s){return s&&s.folderId?folders().find(f=>f.id===s.folderId)||null:null}
+function openSubjectHoy(id){if(!id||!S.subjects[id]&&id!=='ejemplo'&&!allSubjects().some(x=>x.id===id))return;S.meta.activeId=id;saveMeta();V.review=null;V.test=null;V.openTopic=null;V.readMat=null;V.tab='hoy';render();window.scrollTo(0,0)}
 function openSubject(id,anchor){if(id){if(S.meta.activeId!==id)V.subjTab='temario';S.meta.activeId=id;saveMeta()}V.tab='temario';V.subjView='detail';V.review=null;V.test=null;render();window.scrollTo(0,0);if(anchor){const p=$(anchor);p&&p.scrollIntoView({block:'start'})}}
 function subjInitials(name){const STOP=['de','del','la','el','los','las','y','e','en','a','para','con'];const w0=String(name||'').replace(/[^\p{L}\p{N} ]/gu,' ').trim().split(/\s+/);const w=w0.filter(x=>!STOP.includes(x.toLowerCase())).length?w0.filter(x=>!STOP.includes(x.toLowerCase())):w0;return ((w[0]||'')[0]||'·').toUpperCase()+((w[1]||'')[0]||'').toUpperCase()}
 function subjCard(s){
@@ -3012,9 +3015,9 @@ function subjCard(s){
   const exam=left===null?'<span class="chip">Sin fecha de examen</span>':left<0?'<span class="chip">Examen pasado</span>':'<span class="chip '+(left<=7?'warn':'spark')+'">'+(left===0?'Examen hoy':'Examen en '+left+(left===1?' día':' días'))+'</span>';
   const active=cur()&&cur().id===s.id;
   return '<article class="scard'+(active?' on':'')+'" style="--c:'+col+'">'+
-    '<button class="scard-main" type="button" data-act="openSubject" data-sid="'+esc(s.id)+'" aria-label="Abrir '+esc(s.name)+'"><span class="sicon" aria-hidden="true">'+esc(subjInitials(s.name))+'</span><span class="sbody"><b>'+esc(s.name)+'</b><span class="smeta">'+s.topics.length+' tema'+(s.topics.length===1?'':'s')+' · '+s.cards.length+' tarjeta'+(s.cards.length===1?'':'s')+(due?' · <b style="color:var(--spark-ink)">'+due+' para hoy</b>':'')+'</span></span></button>'+
+    '<button class="scard-main" type="button" data-act="openSubjHoy" data-sid="'+esc(s.id)+'" aria-label="Abrir '+esc(s.name)+'"><span class="sicon" aria-hidden="true">'+esc(subjInitials(s.name))+'</span><span class="sbody"><b>'+esc(s.name)+'</b><span class="smeta">'+s.topics.length+' tema'+(s.topics.length===1?'':'s')+' · '+s.cards.length+' tarjeta'+(s.cards.length===1?'':'s')+(due?' · <b style="color:var(--spark-ink)">'+due+' para hoy</b>':'')+'</span></span></button>'+
     '<div class="sfoot">'+(s.passed?'<span class="chip good">Superada'+(s.passed.grade!=null?' · '+String(+(+s.passed.grade).toFixed(2)).replace('.',','):'')+'</span>':exam)+(s.example?'<span class="chip spark">Ejemplo</span>':'')+(s.shareCode?'<span class="chip">Grupo '+esc(s.shareCode)+'</span>':'')+'<span class="sbar">'+mbar(m)+'<span class="num faint" style="font-size:12.5px">'+pct(m)+'%</span></span></div>'+
-    '<div class="sacts">'+(s.example?'<button class="btn small ghost" type="button" data-act="hideExample">Ocultar</button>':'<button class="btn small ghost" type="button" data-act="editSubject" data-sid="'+esc(s.id)+'">Editar</button>'+(s.passed?'':'<button class="btn small soft" type="button" data-act="passSubject" data-sid="'+esc(s.id)+'">Marcar como superada</button>'))+'<button class="btn small" type="button" data-act="openSubject" data-sid="'+esc(s.id)+'">Abrir</button></div></article>';
+    '<div class="sacts">'+(s.example?'<button class="btn small ghost" type="button" data-act="hideExample">Ocultar</button>':'<button class="btn small ghost" type="button" data-act="openSubject" data-sid="'+esc(s.id)+'">Editar</button>'+(s.passed?'':'<button class="btn small soft" type="button" data-act="passSubject" data-sid="'+esc(s.id)+'">Marcar como superada</button>'))+'<button class="btn small" type="button" data-act="openSubjHoy" data-sid="'+esc(s.id)+'">Abrir</button></div></article>';
 }
 function renderAsignaturas(){
   const all=allSubjects();const fs=folders();
@@ -3066,6 +3069,7 @@ function folderModal(f){
 }
 Object.assign(ACT,{
   openSubject:b=>openSubject(b.dataset.sid),
+  openSubjHoy:b=>openSubjectHoy(b.dataset.sid),
   backToList:()=>{V.subjView='list';V.readMat=null;render();window.scrollTo(0,0)},
   passSubject:b=>{const s=S.subjects[b.dataset.sid];if(!s)return;
     openModal('<h3>¡Enhorabuena! 🎉</h3><p class="muted" style="margin:0">Marca «'+esc(s.name)+'» como superada. Dejará de salir en el desplegable y en Inicio; seguirá en su carpeta, al final.</p><label class="lbl" for="mPassGrade">Nota final (opcional)<input type="text" id="mPassGrade" inputmode="decimal" maxlength="5" placeholder="Por ejemplo 8,5" style="max-width:160px"></label><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok">Marcar como superada</button></div>',bx=>{
@@ -4085,7 +4089,7 @@ function renderInicio(){
   if(featOn('idiomas'))Object.keys(LANGS).forEach(c=>{const L=(S.langs||{})[c];if(L&&L.draft)drafts.push({t:LANGS[c].name+' a medias',sub:L.draft.label,act:'data-act="goDraftLang" data-code="'+c+'"'})});
   const dr=drafts.length?'<div class="panel hcard"><h3 style="margin:0">A medias</h3>'+drafts.map(x=>'<div class="hrowx"><span class="nm"><b>'+esc(x.t)+'</b><small>'+esc(x.sub||'')+'</small></span><button class="btn small" type="button" '+x.act+'>Seguir</button></div>').join('')+'</div>':'';
   // exámenes
-  const ex=[];subs.forEach(x=>{if(x.examDate&&x.examDate>=d)ex.push({n:x.name,date:x.examDate,act:'data-act="openSubject" data-sid="'+esc(x.id)+'"'})});
+  const ex=[];subs.forEach(x=>{if(x.examDate&&x.examDate>=d)ex.push({n:x.name,date:x.examDate,act:'data-act="openSubjHoy" data-sid="'+esc(x.id)+'"'})});
   if(featOn('idiomas'))Object.keys(LANGS).forEach(c=>{const L=(S.langs||{})[c];const lv=L&&lvOf(L);if(lv&&L.examDate&&L.examDate>=d)ex.push({n:lv.exam+' ('+LANGS[c].name+')',date:L.examDate,act:'data-act="lOpen" data-code="'+c+'"'})});
   ex.sort((a,b)=>a.date<b.date?-1:1);
   const exH=ex.length?'<div class="panel hcard"><h3 style="margin:0">Próximos exámenes</h3>'+ex.slice(0,6).map(x=>{const n=daysBetween(d,x.date);return '<div class="hrowx"><span class="nm"><b>'+esc(x.n)+'</b><small>'+esc(fmtDate(x.date))+'</small></span><span class="row" style="gap:8px"><span class="chip '+(n<=7?'warn':'spark')+'">'+(n===0?'Hoy':n===1?'Mañana':'En '+n+' días')+'</span><button class="btn small ghost" type="button" '+x.act+'>Abrir</button></span></div>'}).join('')+'</div>':'';
@@ -4115,6 +4119,7 @@ function searchGo(go){closeModal();if(!go)return;
   if(go.k==='lang'){V.lang={code:go.code,view:'home',sec:'home'};V.tab='idiomas';render();window.scrollTo(0,0);return}
   S.meta.activeId=go.sid;saveMeta();
   if(go.k==='cards'){V.tab='tarjetas';render();window.scrollTo(0,0);return}
+  if(go.k==='subj'){openSubjectHoy(go.sid);return}
   V.subjTab=go.k==='exam'?'examen':go.k==='lib'?'biblioteca':'temario';openSubject(go.sid);
   if(go.k==='topic'){V.openTopic=go.tid;render();setTimeout(()=>{const el=document.querySelector('[data-act="toggleTopic"][data-id="'+go.tid+'"]');if(el)el.scrollIntoView({block:'center'})},50)}
 }
@@ -4370,7 +4375,7 @@ document.addEventListener('change',e=>{
   if((el.id==='subjSel'||el.id==='subjSel2')&&el.value==='__new'){render();ACT.newSubject();return}
   if(el.id==='langSel'||el.id==='langSel2'){if(el.value){lStopAudio();V.lang={code:el.value,view:'home',sec:'home'};V.tab='idiomas';render();window.scrollTo(0,0)}return}
   if((el.id==='subjSel'||el.id==='subjSel2')&&!el.value){render();return}
-  if((el.id==='subjSel'||el.id==='subjSel2')&&V.tab==='temario'&&V.subjView!=='detail'){S.meta.activeId=el.value;saveMeta();V.subjTab='temario';openSubject(el.value);return}
+  if((el.id==='subjSel'||el.id==='subjSel2')&&V.tab==='temario'&&V.subjView!=='detail'){openSubjectHoy(el.value);return}
   if(el.id==='subjSel'||el.id==='subjSel2'){S.meta.activeId=el.value;V.review=null;V.test=null;V.openTopic=null;saveMeta();render();return}
   if(el.id==='fileIn'){handleFiles(el.files);el.value='';return}
   if(el.id==='scopedIn'){const t=V.uploadTarget||{};V.uploadTarget=null;handleFiles(el.files,t);el.value='';return}
