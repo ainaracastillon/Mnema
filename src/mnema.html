@@ -698,6 +698,7 @@ body.docopen{overflow:hidden}
 .grh{font-size:13px;color:var(--ink-3);font-weight:600}
 .grr input{min-height:40px;width:100%}
 .grex{padding:10px 12px;border-radius:12px;background:var(--surface-2);font-size:14px}
+.qbi{border:1px solid var(--line);border-radius:14px;background:var(--surface)}.qbi summary{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;padding:12px 14px;cursor:pointer;list-style:none}.qbi summary::-webkit-details-marker{display:none}.qbn{color:var(--ink-3);font-size:13px;padding-top:2px}.qbq{font-weight:600}.qbm{grid-column:2;color:var(--ink-3);font-size:12.5px}.qbb{padding:0 14px 12px 40px}.qbb p{margin:6px 0}.qbo{margin:4px 0;padding-left:22px}.qbo li{margin:2px 0}.qbo li.ok{color:var(--good);font-weight:600}
 .chip.ok{background:#17A673;color:#fff}.chip.bad{background:#E5484D;color:#fff}
 .lgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .lcard{display:flex;gap:14px;align-items:center;cursor:pointer;text-align:left;border:1.5px solid var(--line);font:inherit;color:inherit}
@@ -1531,11 +1532,12 @@ function renderTemario(s){
   const mats=materialsOf(s.id);const groups=groupMats(mats);
   const st=V.status;
   const statusHtml=st?'<div class="status'+(st.err?' err':'')+'" role="status">'+(st.err?'':'<span class="spin"></span>')+esc(st.msg)+'</div>':'';
-  const tab=V.subjTab==='biblioteca'?'biblioteca':V.subjTab==='examen'?'examen':'temario';const nEx=examNotesOf(s).length+(s.examDocs||[]).length;
-  const nav='<nav class="subnav" aria-label="Secciones de la asignatura"><button type="button" data-act="subjTab" data-v="temario" aria-pressed="'+(tab==='temario')+'">Temario · '+s.topics.length+' tema'+(s.topics.length===1?'':'s')+'</button><button type="button" data-act="subjTab" data-v="biblioteca" aria-pressed="'+(tab==='biblioteca')+'">Biblioteca · '+groups.length+' archivo'+(groups.length===1?'':'s')+'</button><button type="button" data-act="subjTab" data-v="examen" aria-pressed="'+(tab==='examen')+'">Examen'+(nEx?' · '+nEx+' indicaci'+(nEx===1?'ón':'ones'):'')+'</button></nav>';
+  const tab=V.subjTab==='biblioteca'?'biblioteca':V.subjTab==='examen'?'examen':V.subjTab==='banco'?'banco':'temario';const nQB=s.topics.reduce((a,t)=>a+qbN(s,t),0);const nEx=examNotesOf(s).length+(s.examDocs||[]).length;
+  const nav='<nav class="subnav" aria-label="Secciones de la asignatura"><button type="button" data-act="subjTab" data-v="temario" aria-pressed="'+(tab==='temario')+'">Temario · '+s.topics.length+' tema'+(s.topics.length===1?'':'s')+'</button><button type="button" data-act="subjTab" data-v="biblioteca" aria-pressed="'+(tab==='biblioteca')+'">Biblioteca · '+groups.length+' archivo'+(groups.length===1?'':'s')+'</button><button type="button" data-act="subjTab" data-v="examen" aria-pressed="'+(tab==='examen')+'">Examen'+(nEx?' · '+nEx+' indicaci'+(nEx===1?'ón':'ones'):'')+'</button>'+(qbOK()&&!s.example?'<button type="button" data-act="subjTab" data-v="banco" aria-pressed="'+(tab==='banco')+'">Banco de preguntas'+(nQB?' · '+nQB.toLocaleString('es-ES'):'')+'</button>':'')+'</nav>';
   const rm=V.readMat&&mats.find(m=>m.id===V.readMat);
   if(tab==='biblioteca')return '<div class="stack">'+exampleBanner(s)+nav+statusHtml+renderBiblioteca(s,groups)+(rm?readerPanel(rm):'')+'</div>';
   if(tab==='examen')return '<div class="stack">'+exampleBanner(s)+nav+renderExamen(s)+'</div>';
+  if(tab==='banco')return '<div class="stack">'+nav+renderQBank(s)+'</div>';
   const withPdf=s.topics.filter(t=>t.notes).length;
   const head='<div class="row" style="justify-content:space-between"><div><h2 class="sec">Temario</h2><p class="muted" style="margin:2px 0 0;font-size:14px">'+(blocksOf(s).length?blocksOf(s).length+' bloque'+(blocksOf(s).length===1?'':'s')+' · ':'')+s.topics.length+' tema'+(s.topics.length===1?'':'s')+'</p></div><div class="row">'+
 
@@ -2275,6 +2277,34 @@ function historyHtml(s){
     (all.length>8&&!V.histAll?'<button class="linkbtn" type="button" data-act="histAll" style="margin-top:8px">Ver todos ('+all.length+')</button>':'')+'</div>';
 }
 
+
+/* ---------- ver el banco de preguntas en Contenido ---------- */
+const QBTY={test:'Tipo test',vf:'Verdadero/falso',corta:'Respuesta corta',desarrollo:'Desarrollo'},QBDF={facil:'Fácil',media:'Media',dificil:'Difícil'};
+function renderQBank(s){
+  if(!QB.loaded){qbLoadCounts().then(()=>render());return '<div class="panel empty"><span class="spin" style="width:24px;height:24px;color:var(--spark)"></span><p class="muted">Cargando el banco…</p></div>'}
+  const F=V.qbv=V.qbv||{t:null,ty:'',d:'',q:'',n:40};
+  const tops=s.topics.filter(t=>qbN(s,t)>0);const total=s.topics.reduce((a,t)=>a+qbN(s,t),0);
+  if(!total)return '<div class="panel empty"><h2 class="sec">Aún no hay banco</h2><p class="muted">Cuando se cree el banco de preguntas de esta asignatura, aquí podrás verlas todas, tema a tema.</p></div>';
+  const tid=F.t&&tops.some(t=>t.id===F.t)?F.t:tops[0].id;const t=s.topics.find(x=>x.id===tid);
+  const k=qbK(s.id,tid);const b=QB.cache.get(k);
+  if(!b){qbGet(s,t).then(()=>render());}
+  const head='<div class="panel stack"><div class="row" style="justify-content:space-between;align-items:flex-end"><div><h2 class="sec" style="margin:0">Banco de preguntas</h2><p class="muted" style="margin:2px 0 0;font-size:14px">'+total.toLocaleString('es-ES')+' preguntas en '+tops.length+' tema'+(tops.length===1?'':'s')+'. Los tests salen de aquí, con las que aún no has visto primero.</p></div></div>'+
+    '<div class="row" style="gap:10px;flex-wrap:wrap"><label class="lbl" for="qbT" style="flex:1 1 220px">Tema<select id="qbT">'+tops.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===tid?' selected':'')+'>'+esc(x.title)+' · '+qbN(s,x)+'</option>').join('')+'</select></label>'+
+    '<label class="lbl" for="qbTy" style="flex:0 1 180px">Tipo<select id="qbTy"><option value="">Todos</option>'+Object.entries(QBTY).map(([a,l])=>'<option value="'+a+'"'+(F.ty===a?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
+    '<label class="lbl" for="qbD" style="flex:0 1 150px">Dificultad<select id="qbD"><option value="">Todas</option>'+Object.entries(QBDF).map(([a,l])=>'<option value="'+a+'"'+(F.d===a?' selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
+    '<label class="lbl" for="qbQ" style="flex:1 1 200px">Buscar<input id="qbQ" type="search" value="'+esc(F.q)+'" placeholder="palabra o concepto"></label></div></div>';
+  if(!b)return head+'<div class="panel empty"><span class="spin" style="width:24px;height:24px;color:var(--spark)"></span></div>';
+  const nq=norm(F.q||'');
+  const list=b.qs.filter(q=>(!F.ty||q.tipo===F.ty)&&(!F.d||q.dif===F.d)&&(!nq||norm(q.pregunta+' '+(q.concepto||'')).includes(nq)));
+  const seen=b.qs.filter(q=>q.u).length;
+  const ans=q=>q.tipo==='test'?esc((q.opciones||[])[q.correcta]||''):q.tipo==='vf'?(q.correcta?'Verdadero':'Falso'):esc(q.correcta||'');
+  const item=(q,i)=>'<details class="qbi"><summary><span class="qbn num">'+(i+1)+'</span><span class="qbq">'+esc(q.pregunta)+'</span><span class="qbm">'+(QBTY[q.tipo]||'')+' · '+(QBDF[q.dif]||'Media')+(q.u?' · <span class="chip" style="font-size:11.5px">Te ha salido'+(q.w?', fallada':'')+'</span>':'')+'</span></summary><div class="qbb">'+
+    (q.tipo==='test'?'<ol class="qbo" type="A">'+(q.opciones||[]).map((o,j)=>'<li'+(j===q.correcta?' class="ok"':'')+'>'+esc(o)+'</li>').join('')+'</ol>':'')+
+    '<p><b>Respuesta:</b> '+ans(q)+'</p>'+(q.explicacion?'<p class="muted">'+esc(q.explicacion)+'</p>':'')+(q.concepto?'<p class="faint" style="font-size:13px">Concepto: '+esc(q.concepto)+'</p>':'')+'</div></details>';
+  return head+'<div class="panel stack" style="gap:8px"><p class="faint" style="margin:0;font-size:13.5px">'+list.length+' de '+b.qs.length+' preguntas de «'+esc(t.title)+'» · te han salido '+seen+'</p>'+
+    (list.length?list.slice(0,F.n).map(item).join(''):'<p class="muted">No hay preguntas con esos filtros.</p>')+
+    (list.length>F.n?'<button class="btn soft" type="button" data-act="qbMore">Ver más ('+(list.length-F.n)+')</button>':'')+'</div>';
+}
 /* ---------- banco de preguntas por tema: se crea en segundo plano (hasta 500 distintas) y los tests salen de ahí ---------- */
 const QB_TARGET=500;
 const QB={counts:{},full:{},cache:new Map(),busy:false,cur:null,pause:0,loaded:false,saveT:{}};
@@ -3102,6 +3132,8 @@ let featQT=null;document.addEventListener('input',e=>{if(e.target.id==='featQ'){
 document.addEventListener('input',e=>{if(e.target.id==='manQ'){clearTimeout(manQT);const v=e.target.value;manQT=setTimeout(()=>{V.manQ=v;render();const q=$('#manQ');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},200)}});
 document.addEventListener('input',e=>{if(e.target.id==='admQ'){clearTimeout(admQT);const v=e.target.value;admQT=setTimeout(()=>{V.adm.q=v.trim();render();const q=$('#admQ');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},350)}});
 document.addEventListener('change',e=>{if(e.target.id==='admFilter'){V.adm.filter=e.target.value;render()}});
+document.addEventListener('change',e=>{const id=e.target&&e.target.id;if(!V.qbv)return;if(id==='qbT'){V.qbv.t=e.target.value;V.qbv.n=40;render()}else if(id==='qbTy'){V.qbv.ty=e.target.value;V.qbv.n=40;render()}else if(id==='qbD'){V.qbv.d=e.target.value;V.qbv.n=40;render()}});
+let qbQT=null;document.addEventListener('input',e=>{if(!e.target||e.target.id!=='qbQ'||!V.qbv)return;V.qbv.q=e.target.value;V.qbv.n=40;clearTimeout(qbQT);qbQT=setTimeout(()=>{render();const i=document.getElementById('qbQ');if(i){i.focus();const n=i.value.length;try{i.setSelectionRange(n,n)}catch(x){}}},350)});
 /* ---------- Asignaturas y carpetas ---------- */
 const SUBJ_COLORS=['#4A7DFF','#17A673','#F08A24','#E0457B','#8B5CF6','#0EA5B7','#C9A227','#64748B'];
 function subjColor(s){return s.color||SUBJ_COLORS[Math.abs([...String(s.id)].reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7))%SUBJ_COLORS.length]}
@@ -3411,6 +3443,7 @@ Object.assign(ACT,{
 Object.assign(ACT,{
   goExamen:()=>{const s=cur();if(!s)return;V.subjTab='examen';openSubject(s.id);window.scrollTo(0,0)},
   subjTab:b=>{V.subjTab=b.dataset.v;V.readMat=null;render()},
+  qbMore:()=>{V.qbv.n+=40;render()},
   exKind:b=>{const s=cur();const t=$('#exText');const sc=$('#exScope');const ed=V.exEdit&&examNotesOf(s).find(n=>n.id===V.exEdit);if(ed){V.exEditKind=b.dataset.k}else{V.exDraft={kind:b.dataset.k,text:t?t.value:'',scope:sc?sc.value:''}}render()},
   exSave:()=>{const s=cur();const text=$('#exText').value.trim();if(!text){toast('Escribe la indicación.');return}const scope=$('#exScope').value||'';
     const ns=examNotesOf(s);const ed=V.exEdit&&ns.find(n=>n.id===V.exEdit);
