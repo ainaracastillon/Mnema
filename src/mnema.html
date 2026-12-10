@@ -1334,7 +1334,7 @@ function featOn(k){return !!(V.feat&&V.feat[k])}
 function renderMain(){
   navTrack();
   document.querySelectorAll('.mback').forEach(b=>{b.hidden=true});
-  const list=allSubjects();const s=cur();
+  const s=cur();const list=allSubjects().filter(x=>!x.passed||(s&&x.id===s.id&&(['hoy','tarjetas','tests','tutor','progreso'].includes(V.tab)||(V.tab==='temario'&&V.subjView==='detail'))));
   const onList=V.tab==='temario'&&V.subjView!=='detail';
   const opts=(onList&&list.length?'<option value="" selected>Elige una asignatura…</option>':'')+(list.length?list.map(x=>'<option value="'+esc(x.id)+'"'+(!onList&&s&&x.id===s.id?' selected':'')+'>'+(x.example?'Ejemplo · ':'')+esc(x.name)+'</option>').join(''):'<option value="">Sin asignaturas</option>')+'<option value="__new">＋ Nueva asignatura…</option>';
   ['#subjSel','#subjSel2'].forEach(id=>{const el=$(id);if(el)el.innerHTML=opts});
@@ -3011,7 +3011,7 @@ function subjCard(s){
   const active=cur()&&cur().id===s.id;
   return '<article class="scard'+(active?' on':'')+'" style="--c:'+col+'">'+
     '<button class="scard-main" type="button" data-act="openSubject" data-sid="'+esc(s.id)+'" aria-label="Abrir '+esc(s.name)+'"><span class="sicon" aria-hidden="true">'+esc(subjInitials(s.name))+'</span><span class="sbody"><b>'+esc(s.name)+'</b><span class="smeta">'+s.topics.length+' tema'+(s.topics.length===1?'':'s')+' · '+s.cards.length+' tarjeta'+(s.cards.length===1?'':'s')+(due?' · <b style="color:var(--spark-ink)">'+due+' para hoy</b>':'')+'</span></span></button>'+
-    '<div class="sfoot">'+exam+(s.example?'<span class="chip spark">Ejemplo</span>':'')+(s.shareCode?'<span class="chip">Grupo '+esc(s.shareCode)+'</span>':'')+'<span class="sbar">'+mbar(m)+'<span class="num faint" style="font-size:12.5px">'+pct(m)+'%</span></span></div>'+
+    '<div class="sfoot">'+(s.passed?'<span class="chip good">Superada'+(s.passed.grade!=null?' · '+String(+(+s.passed.grade).toFixed(2)).replace('.',','):'')+'</span>':exam)+(s.example?'<span class="chip spark">Ejemplo</span>':'')+(s.shareCode?'<span class="chip">Grupo '+esc(s.shareCode)+'</span>':'')+'<span class="sbar">'+mbar(m)+'<span class="num faint" style="font-size:12.5px">'+pct(m)+'%</span></span></div>'+
     '<div class="sacts">'+(s.example?'<button class="btn small ghost" type="button" data-act="hideExample">Ocultar</button>':'<button class="btn small ghost" type="button" data-act="editSubject" data-sid="'+esc(s.id)+'">Editar</button><button class="btn small danger" type="button" data-act="delSubject" data-sid="'+esc(s.id)+'">Eliminar</button>')+'<button class="btn small" type="button" data-act="openSubject" data-sid="'+esc(s.id)+'">Abrir</button></div></article>';
 }
 function renderAsignaturas(){
@@ -3027,10 +3027,12 @@ function renderAsignaturas(){
     const body=closed?'':(list.length?'<div class="sgrid">'+list.map(subjCard).join('')+'</div>':'<p class="muted" style="margin:0;padding:6px 2px">Esta carpeta está vacía. Crea una asignatura aquí o mueve una existente desde «Editar».</p>');
     return '<section class="folder'+(f?'':' nofolder')+'">'+head+body+'</section>';
   };
-  const out=[];
-  fs.slice().sort((a,b)=>a.name.localeCompare(b.name,'es')).forEach(f=>out.push(groupHtml(f,all.filter(s=>s.folderId===f.id))));
-  const loose=all.filter(s=>!s.folderId||!fs.some(f=>f.id===s.folderId));
+  const out=[];const act=all.filter(s=>!s.passed),done=all.filter(s=>s.passed);
+  fs.slice().sort((a,b)=>a.name.localeCompare(b.name,'es')).forEach(f=>out.push(groupHtml(f,act.filter(s=>s.folderId===f.id))));
+  const loose=act.filter(s=>!s.folderId||!fs.some(f=>f.id===s.folderId));
   if(loose.length||!fs.length)out.push(groupHtml(null,loose));
+  if(done.length){const closed=!!collapsed.__passed;const avg=done.filter(s=>s.passed.grade!=null);const media=avg.length?avg.reduce((n,s)=>n+ +s.passed.grade,0)/avg.length:null;
+    out.push('<section class="folder"><div class="fhead"><button class="fhead-t" type="button" data-act="toggleFolder" data-fid="__passed" aria-expanded="'+(!closed)+'"><span style="font-size:18px">✓</span><b>Superadas</b><span class="chip good">'+done.length+'</span>'+(media!=null?'<span class="faint" style="font-size:13.5px">Media '+String(+media.toFixed(2)).replace('.',',')+'</span>':'')+'</button></div>'+(closed?'':'<div class="sgrid">'+done.sort((a,b)=>a.name.localeCompare(b.name,'es')).map(subjCard).join('')+'</div>')+'</section>')}
   return bar+out.join('');
 }
 function folderSelect(sel){const fs=folders();return '<label class="lbl" for="mFolder">Carpeta<select id="mFolder"><option value="">Sin carpeta</option>'+fs.map(f=>'<option value="'+f.id+'"'+(sel===f.id?' selected':'')+'>'+esc(f.name)+'</option>').join('')+'<option value="__new">＋ Nueva carpeta…</option></select></label>'}
@@ -3043,13 +3045,15 @@ function wireSubjectForm(b){
 const newFolderInput='<label class="lbl" id="mNewFolderWrap" for="mNewFolder" hidden>Nombre de la carpeta nueva<input type="text" id="mNewFolder" maxlength="60" placeholder="Ej.: 2.º de Bachillerato"></label>';
 function editSubjectModal(s){
   openModal('<h3>Editar asignatura</h3><label class="lbl" for="mName">Nombre<input type="text" id="mName" maxlength="80" value="'+esc(s.name)+'"></label><label class="lbl" for="mDate">Fecha del examen<input type="date" id="mDate" value="'+esc(s.examDate||'')+'"></label>'+folderSelect(s.folderId||'')+newFolderInput+colorPicker(subjColor(s))+
+    '<div class="stack" style="gap:8px;padding:12px;border-radius:12px;background:var(--surface-2)"><label class="check" for="mPassed"><input type="checkbox" id="mPassed"'+(s.passed?' checked':'')+'> Asignatura superada</label><label class="lbl" for="mGrade" style="margin:0">Nota final (opcional)<input type="text" id="mGrade" inputmode="decimal" maxlength="5" placeholder="Por ejemplo 8,5" value="'+esc(s.passed&&s.passed.grade!=null?s.passed.grade:'')+'" style="max-width:160px"></label><span class="faint" style="font-size:13px">Las asignaturas superadas no salen en el desplegable ni en Inicio, pero las sigues teniendo en Asignaturas.</span></div>'+
     '<div class="row" style="justify-content:space-between"><button class="btn small danger" type="button" data-mact="del">Eliminar asignatura</button><div class="row"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok">Guardar</button></div></div>',b=>{
     wireSubjectForm(b);
     b.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;const k=a.dataset.mact;
       if(k==='cancel')return closeModal();
       if(k==='del'){closeModal();ACT.delSubject({dataset:{sid:s.id}});return}
       const name=$('#mName').value.trim();if(!name){toast('Escribe un nombre.');return}
-      s.name=name;s.examDate=$('#mDate').value||null;s.folderId=resolveFolder($('#mFolder').value);const sw=b.querySelector('.sw[aria-checked="true"]');if(sw)s.color=sw.dataset.col;
+      s.name=name;s.examDate=$('#mDate').value||null;s.folderId=resolveFolder($('#mFolder').value);
+      {const pc=$('#mPassed').checked;const gv=String($('#mGrade').value||'').replace(',','.');const g=gv===''?null:Math.max(0,Math.min(10,+gv));if(pc||g!=null)s.passed={grade:isFinite(g)?g:null,date:(s.passed&&s.passed.date)||today()};else delete s.passed}const sw=b.querySelector('.sw[aria-checked="true"]');if(sw)s.color=sw.dataset.col;
       saveSubject(s);closeModal();render();toast('Asignatura guardada.')};
   });
 }
@@ -4065,7 +4069,7 @@ function lastPlaceSave(){
   S.meta.last=Object.assign(L,{at:Date.now()});saveMeta();
 }
 function renderInicio(){
-  const subs=allSubjects().filter(x=>!x.example);const d=today();
+  const subs=allSubjects().filter(x=>!x.example&&!x.passed);const d=today();
   const lastP=S.meta.last;
   const okLast=lastP&&((lastP.k==='subj'&&S.subjects[lastP.sid])||(lastP.k==='lang'&&featOn('idiomas')&&LANGS[lastP.code]));
   const cont=okLast?'<div class="panel exnote"><span><span class="eyebrow">Sigue donde lo dejaste</span><br><b style="font-size:17px">'+esc(lastP.label)+'</b></span><button class="btn" type="button" data-act="goLast">Continuar</button></div>':'';
