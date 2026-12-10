@@ -2298,7 +2298,6 @@ function renderTests(s){
   return '<div class="stack">'+exampleBanner(s)+draftPanel(s)+(nEx?'<div class="banner"><span class="chip spark">Examen</span><span class="t">Las preguntas tienen en cuenta '+nEx+' indicaci'+(nEx===1?'ón':'ones')+' de la profesora (lo que entra y lo que no).</span><button class="btn small ghost" type="button" data-act="goExamen">Ver</button></div>':'')+
   '<div class="panel stack"><h2 class="sec">Nuevo test</h2>'+
   scopePicker(s,'De qué temas salen las preguntas')+((c.mode==='simulacro'&&examQ(s))?'<p style="margin:0"><span class="lbl">Número de preguntas</span><br><b>'+esc(examQTxt(examQ(s)))+'</b> <span class="faint" style="font-size:13.5px">como en tu examen'+(examQ(s).lo!==examQ(s).hi?' (cada simulacro sale con un número dentro del rango)':'')+' · <button class="linkbtn" type="button" data-act="goExamen">cambiar</button></span></p>':'<label class="lbl" for="tN" style="max-width:220px">Número de preguntas<select id="tN">'+[5,10,15,20,30].map(n=>'<option'+(c.n===n?' selected':'')+'>'+n+'</option>').join('')+'</select></label>')+
-  (qbOK()?'<label class="check" for="tMine"><input type="checkbox" id="tMine"'+(c.mine?' checked':'')+'>Solo preguntas añadidas por mí</label>':'')+
   '<div class="stack" style="gap:6px"><span class="lbl">Tipos de pregunta</span><div class="checks">'+types.map(([k,l])=>'<label class="check" for="ty_'+k+'"><input type="checkbox" id="ty_'+k+'" data-ty="'+k+'"'+(c.types[k]?' checked':'')+'>'+l+'</label>').join('')+'</div></div>'+
   '<div class="stack" style="gap:6px"><span class="lbl" id="difLbl">Dificultad</span><div class="seg" role="group" aria-labelledby="difLbl">'+DIFS.map(([k,l])=>'<button type="button" data-act="testDif" data-d="'+k+'" aria-pressed="'+((c.dif||'media')===k)+'">'+l+'</button>').join('')+'</div><p class="faint" style="margin:0;font-size:13.5px">'+DIF_HELP[c.dif||'media']+'</p></div>'+
   grLine+'<div class="row"><div class="seg" role="group" aria-label="Modo"><button type="button" data-act="testMode" data-m="practica" aria-pressed="'+(c.mode==='practica')+'">Práctica</button><button type="button" data-act="testMode" data-m="simulacro" aria-pressed="'+(c.mode==='simulacro')+'">Simulacro cronometrado</button></div>'+(c.mode==='simulacro'?'<label class="row" for="tMin" style="gap:6px"><input type="number" id="tMin" min="3" max="180" value="'+c.min+'" style="width:84px"> minutos</label>':'')+'</div>'+
@@ -2458,8 +2457,7 @@ function qbStatusHtml(s){
 async function qbPick(s,ts,types,c,N,opts){
   if(!qbOK())return null;const tops=(ts&&ts.length?ts:s.topics).filter(t=>qbN(s,t)>0);if(!tops.length)return null;
   const banks=await Promise.all(tops.map(t=>qbGet(s,t)));
-  let cands=[];banks.forEach((b,i)=>b.qs.forEach(q=>{if(types.includes(q.tipo)&&(!c.mine||q.mia))cands.push({q,t:tops[i],b})}));
-  if(c.mine&&!opts.missed){if(!cands.length)return [];N=Math.min(N,cands.length)}
+  let cands=[];banks.forEach((b,i)=>b.qs.forEach(q=>{if(types.includes(q.tipo))cands.push({q,t:tops[i],b})}));
   if(opts.missed){const ms=missedConcepts(s).map(m=>norm(m.concept));cands=cands.filter(x=>x.q.w>0||ms.some(m=>{const k=norm(x.q.concepto);return k&&(k.includes(m)||m.includes(k))}));if(cands.length<Math.min(N,5))return null}
   if(cands.length<N)return null;
   const d=c.dif||'media';const rk=x=>(x.q.u||0)*10+(d!=='mixta'&&x.q.dif!==d?5:0)+Math.random();
@@ -2486,7 +2484,6 @@ async function startTest(opts={}){
     launchTest(shuffle(bank).slice(0,nQ),label);return;
   }
   V.test={loading:true,qs:[]};render();
-  if(c.mine&&!opts.missed){const fb=await qbPick(s,ts,types,c,nQ,opts).catch(()=>null);if(!fb||!fb.length){V.test=null;render();toast('No hay preguntas añadidas por ti de esos temas y tipos.');return}launchTest(fb,label+' · añadidas por mí');return}
   try{const fromBank=await qbPick(s,ts,types,c,nQ,opts).catch(()=>null);if(fromBank){launchTest(fromBank,label);if(V.tab!=='tests')toast('Tu test está listo: ve a Tests para hacerlo.');return}}catch(e){}
   try{
     const sm=await needSample();
@@ -4864,7 +4861,6 @@ document.addEventListener('change',e=>{
   else if(el.dataset&&el.dataset.scopeBlock!==undefined){const sc=scopeOf(s);const ids=topicsIn(s,el.dataset.scopeBlock||null).map(t=>t.id);sc.ids=sc.ids.filter(x=>!ids.includes(x));if(el.checked)sc.ids.push(...ids);V.review=null;V.game=null;render()}
   else if(el.dataset&&el.dataset.scope){const sc=scopeOf(s);const id=el.dataset.scope;sc.ids=sc.ids.filter(x=>x!==id);if(el.checked)sc.ids.push(id);V.review=null;V.game=null;render()}
   else if(el.id==='tN')V.testCfg.n=+el.value;
-  else if(el.id==='tMine'){V.testCfg.mine=el.checked}
   else if(el.id==='tMin')V.testCfg.min=clamp(+el.value||15,3,180);
   else if(el.dataset&&el.dataset.ty)V.testCfg.types[el.dataset.ty]=el.checked;
   else if(el.id==='podRate'){V.podRate=+el.value;if(podAudio)podAudio.playbackRate=V.podRate}
