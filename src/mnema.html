@@ -800,6 +800,8 @@ body.docopen{overflow:hidden}
 .amenu button{appearance:none;border:0;background:none;text-align:left;padding:11px 12px;border-radius:10px;font:inherit;font-size:15px;color:inherit;cursor:pointer;display:flex;gap:10px;align-items:center;min-height:44px}
 .amenu button:hover,.amenu button:focus{background:var(--spark-soft)}
 @media (min-width:901px){.sacts{flex-wrap:nowrap;gap:6px;padding:12px}.sacts .btn{white-space:nowrap;padding-inline:11px}.sgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}}
+.laud{display:flex;flex-direction:column;gap:6px}
+.laud audio{width:100%;height:44px}
 </style>
 
 <div class="shell">
@@ -1356,7 +1358,7 @@ function renderMain(){
   if(V.tab==='cuenta'){main.innerHTML='<div class="stack page">'+pageHead(s)+'<div class="row mreload" style="justify-content:flex-end"><button class="btn small ghost" type="button" data-act="reloadApp">Recargar la app</button></div>'+renderCuenta(s)+'</div>';return}
   if(V.tab==='admin'){main.innerHTML='<div class="stack page">'+pageHead(s)+renderAdmin()+'</div>';return}
   if(V.tab==='inicio'){main.innerHTML='<div class="stack page">'+pageHead(s)+renderInicio()+'</div>';return}
-  if(V.tab==='idiomas'){main.innerHTML='<div class="stack page">'+pageHead(s)+renderIdiomas()+'</div>';return}
+  if(V.tab==='idiomas'){main.innerHTML='<div class="stack page">'+pageHead(s)+renderIdiomas()+'</div>';lMountAudio();return}
   if(V.tab==='temario'&&(V.subjView!=='detail'||!s)){V.subjView='list';main.innerHTML='<div class="stack page">'+pageHead(s)+renderAsignaturas()+'</div>';return}
   if(!s){main.innerHTML='<div class="stack page">'+'<header class="phead"><div><h1>'+esc(greeting())+'</h1><p>Vamos a preparar tu primera asignatura.</p></div></header><div class="panel empty"><h2 class="sec">Crea tu primera asignatura</h2><p class="muted">Ponle nombre y la fecha del examen. Después sube tu temario y Mnema hará el resto.</p><button class="btn" type="button" data-act="newSubject">Crear asignatura</button></div></div>';return}
   const fn={hoy:renderHoy,temario:renderTemario,tarjetas:renderTarjetas,tests:renderTests,tutor:renderTutor,progreso:renderProgreso}[V.tab]||renderHoy;
@@ -3976,6 +3978,46 @@ function lGrade(p,lv,papers){
 }
 
 /* ---------- audio de los listening ---------- */
+/* ---------- reproductor con barra (audio real o voces de Gemini unidas en un solo archivo) ---------- */
+const lAud=new Map();
+function lSeekable(e){return !!(e&&(e.audio||(window.mnemaTTS&&window.mnemaTTS.dialogue&&!(V.lang&&V.lang.noGem))))}
+async function lJoinWav(urls){
+  const bufs=[];for(const u of urls){try{const url=await u;const ab=await (await fetch(url)).arrayBuffer();bufs.push(new Uint8Array(ab))}catch(e){}}
+  if(!bufs.length)throw new Error('sin audio');
+  const pcm=[];let rate=24000,ch=1,bits=16;
+  bufs.forEach(b=>{const dv=new DataView(b.buffer);let off=12;let data=null;
+    while(off+8<=b.length){const id=String.fromCharCode(b[off],b[off+1],b[off+2],b[off+3]);const sz=dv.getUint32(off+4,true);
+      if(id==='fmt '){ch=dv.getUint16(off+10,true);rate=dv.getUint32(off+12,true);bits=dv.getUint16(off+22,true)}
+      if(id==='data'){data=b.subarray(off+8,Math.min(b.length,off+8+sz));break}off+=8+sz+(sz%2)}
+    if(data)pcm.push(data)});
+  const n=pcm.reduce((a,x)=>a+x.length,0);const out=new Uint8Array(44+n);const dv=new DataView(out.buffer);const w=(o,t)=>{for(let i=0;i<4;i++)out[o+i]=t.charCodeAt(i)};
+  w(0,'RIFF');dv.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,ch,true);dv.setUint32(24,rate,true);dv.setUint32(28,rate*ch*bits/8,true);dv.setUint16(32,ch*bits/8,true);dv.setUint16(34,bits,true);w(36,'data');dv.setUint32(40,n,true);
+  let o=44;pcm.forEach(x=>{out.set(x,o);o+=x.length});
+  return URL.createObjectURL(new Blob([out],{type:'audio/wav'}));
+}
+function lMountAudio(){
+  const A=V.lang&&V.lang.A;
+  if(A)lAud.forEach((b,k)=>{if(!k.startsWith(A.id+'|')){const au=b.querySelector('audio');if(au){au.pause();au.removeAttribute('src')}lAud.delete(k)}});
+  document.querySelectorAll('[data-audslot]').forEach(slot=>{
+    const key=slot.dataset.audslot;let box=lAud.get(key);
+    if(!box){
+      box=document.createElement('div');box.className='laud';
+      const au=document.createElement('audio');au.controls=true;au.preload='auto';au.setAttribute('controlslist','nodownload noplaybackrate');
+      const st=document.createElement('span');st.className='status';st.innerHTML='<span class="spin"></span>Preparando el audio…';
+      box.appendChild(st);box.appendChild(au);au.hidden=true;lAud.set(key,box);
+      const pk=slot.dataset.k,ei=+slot.dataset.e;const id=pk+'#'+ei;
+      au.addEventListener('play',()=>{lAud.forEach((b,k)=>{if(k!==key){const o=b.querySelector('audio');if(o&&!o.paused)o.pause()}});
+        if(au.currentTime<1&&A){A.plays=A.plays||{};A.plays[id]=(A.plays[id]||0)+1;const pe=document.querySelector('[data-plays="'+id+'"]');if(pe)pe.textContent='Escuchado '+A.plays[id]+(A.plays[id]===1?' vez':' veces');lSaveDraft(A)}});
+      const P=A&&A.papers.flatMap(p=>p.parts).find(x=>x.key===pk);const e=P&&P.data&&P.data.extracts[ei];
+      const ready=url=>{au.src=url;au.hidden=false;st.remove()};
+      const fail=()=>{st.innerHTML='No se pudo preparar el audio.';};
+      if(e&&e.audio&&window.mnemaBank)ready(window.mnemaBank.fileUrl(e.audio));
+      else if(A&&e){const urls=lGemUrls(A,pk,ei);if(!urls.length)fail();else lJoinWav(urls).then(ready).catch(fail)}
+      else fail();
+    }
+    slot.appendChild(box);
+  });
+}
 /* audios de Gemini: se piden por trozos (máx. 2 voces y 5 turnos) y se guardan; se empiezan a preparar al abrir el ejercicio */
 const lGemCache=new Map();
 function lGemUrls(A,key,ei){
@@ -3996,7 +4038,7 @@ function lCap(name){try{const C=window.claude;if(!C||!C.use)return Promise.resol
 function lTts(){if(!lTTSp)lTTSp=lCap('tts').then(t=>{lTTSo=t||null;if(t&&t.onState)try{t.onState(({state})=>{if(state==='idle'&&V.lang&&V.lang.playing&&V.lang.ttsOn){V.lang.ttsOn=false;V.lang.playing=null;render()}})}catch(e){}return lTTSo});return lTTSp}
 function lDict(){if(!lDictP)lDictP=lCap('dictation').then(d=>{lDictO=d||null;if(d){try{d.onFinal(({text})=>{const t=V.lang&&V.lang.dictT;if(!t||!text)return;const A=V.lang.A;if(!A)return;const a=A.ans[t.k]||(A.ans[t.k]={});a[t.i]=((a[t.i]||'')+(a[t.i]?' ':'')+text).trim();const el=document.querySelector('textarea[data-lk="'+t.k+'"][data-li="'+t.i+'"]');if(el)el.value=a[t.i];clearTimeout(V.langSave);V.langSave=setTimeout(()=>lSaveDraft(A),800)});
     d.onState(({state})=>{if(state!=='listening'&&V.lang&&V.lang.dictT){V.lang.dictT=null;render()}})}catch(e){}if(V.lang&&V.lang.A)render()}return lDictO});return lDictP}
-function lStopAudio(){try{window.speechSynthesis&&window.speechSynthesis.cancel()}catch(e){}if(lAudio){try{lAudio.pause()}catch(e){}}if(lTTSo&&V.lang&&V.lang.ttsOn){try{lTTSo.stop()}catch(e){}}if(V.lang){V.lang.playing=null;V.lang.ttsOn=false}}
+function lStopAudio(){lAud.forEach(b=>{const a=b.querySelector('audio');if(a&&!a.paused)a.pause()});try{window.speechSynthesis&&window.speechSynthesis.cancel()}catch(e){}if(lAudio){try{lAudio.pause()}catch(e){}}if(lTTSo&&V.lang&&V.lang.ttsOn){try{lTTSo.stop()}catch(e){}}if(V.lang){V.lang.playing=null;V.lang.ttsOn=false}}
 /* las voces del dispositivo, de más natural a menos */
 function lVoices(tl){tl=tl||'en';const ss=window.speechSynthesis;if(!ss)return [];const v=ss.getVoices().filter(x=>x.lang.toLowerCase().replace('_','-').startsWith(tl+'-')||x.lang.toLowerCase()===tl);
   const score=x=>{const n=x.name;let k=0;if(/natural|neural/i.test(n))k+=60;if(/premium/i.test(n))k+=50;if(/enhanced|mejorad/i.test(n))k+=40;if(/online/i.test(n))k+=25;if(/google/i.test(n))k+=20;if(/GB|FR/i.test(x.lang))k+=8;if(/compact|eloquence|novelty|bells|whisper|zarvox|trinoids|albert|bad news|good news|jester|organ|boing|bubbles|cellos|wobble|superstar|grandma|grandpa|rocko|shelley|flo|eddy|reed|sandy/i.test(n))k-=80;return k};
@@ -4274,7 +4316,10 @@ function renderLPart(A,P,ans,R){
   else if(sp.k==='listening'){let n=0;
     h=d.extracts.map((e,ei)=>{const id=P.key+'#'+ei;const pl=V.lang.playing===id;const plays=(A.plays||{})[id]||0;
       const qs=e.questions.map(q=>{const i=n++;return '<div class="stack" style="gap:6px"><b>'+(i+1)+'. '+esc(q.q)+'</b>'+(sp.qt==='gap'?inp(i,'1–3 palabras','320px'):opts(i,q.options,ans[i],q.answer))+mark(i)+'</div>'}).join('');
-      return '<div class="panel stack"><div class="row" style="gap:10px;align-items:center"><button class="btn '+(pl?'ghost':'soft')+'" type="button" data-act="lPlay" data-k="'+esc(P.key)+'" data-e="'+ei+'">'+(pl?'Parar':'▶ Escuchar'+(d.extracts.length>1?' audio '+(ei+1):''))+'</button><span class="faint" style="font-size:13px">'+(plays?'Escuchado '+plays+(plays===1?' vez':' veces'):'En el examen se escucha 2 veces')+'</span><span class="status" data-await="'+esc(id)+'"'+(V.lang.audioWait===id&&pl?'':' hidden')+'><span class="spin"></span>Preparando el audio…</span></div>'+qs+
+      const seek=lSeekable(e);
+      const ctl=seek?'<div class="stack" style="gap:6px">'+(d.extracts.length>1?'<b style="font-size:14px">Audio '+(ei+1)+'</b>':'')+'<div class="laudslot" data-audslot="'+esc(A.id+'|'+id)+'" data-k="'+esc(P.key)+'" data-e="'+ei+'"></div><span class="faint" style="font-size:13px" data-plays="'+esc(id)+'">'+(plays?'Escuchado '+plays+(plays===1?' vez':' veces'):'En el examen se escucha 2 veces')+'</span></div>'
+        :'<div class="row" style="gap:10px;align-items:center"><button class="btn '+(pl?'ghost':'soft')+'" type="button" data-act="lPlay" data-k="'+esc(P.key)+'" data-e="'+ei+'">'+(pl?'Parar':'▶ Escuchar'+(d.extracts.length>1?' audio '+(ei+1):''))+'</button><span class="faint" style="font-size:13px">'+(plays?'Escuchado '+plays+(plays===1?' vez':' veces'):'En el examen se escucha 2 veces')+'</span><span class="status" data-await="'+esc(id)+'"'+(V.lang.audioWait===id&&pl?'':' hidden')+'><span class="spin"></span>Preparando el audio…</span></div>';
+      return '<div class="panel stack">'+ctl+qs+
         (R?'<details class="ltrans"><summary>Ver transcripción</summary>'+(e.context?'<p class="faint">'+esc(e.context)+'</p>':'')+e.script.map(t=>'<p><b>'+esc(t.speaker||'')+':</b> '+esc(t.text)+'</p>').join('')+'</details>':'')+'</div>'}).join('');
   }
   else if(sp.k==='speaking'){
