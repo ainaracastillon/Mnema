@@ -791,6 +791,14 @@ body.docopen{overflow:hidden}
 }
 .closebtn .cl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .closebtn svg{flex:none}
+.amenu-wrap{position:relative;flex:none}
+.amenu-btn{appearance:none;border:0;cursor:pointer;padding:0}
+.amenu{position:absolute;right:0;top:calc(100% + 8px);min-width:220px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(10,16,53,.22);padding:6px;z-index:40;display:flex;flex-direction:column}
+.amenu[hidden]{display:none}
+.amenu .who{padding:10px 12px 8px;border-bottom:1px solid var(--line);margin-bottom:4px;display:flex;flex-direction:column;gap:2px}
+.amenu .who small{color:var(--ink-3)}
+.amenu button{appearance:none;border:0;background:none;text-align:left;padding:11px 12px;border-radius:10px;font:inherit;font-size:15px;color:inherit;cursor:pointer;display:flex;gap:10px;align-items:center;min-height:44px}
+.amenu button:hover,.amenu button:focus{background:var(--spark-soft)}
 </style>
 
 <div class="shell">
@@ -826,8 +834,7 @@ body.docopen{overflow:hidden}
     <div class="side-brand"><svg width="30" height="30" viewBox="0 0 84 84" aria-hidden="true"><polyline points="14,66 14,18 42,50 70,18 70,66" fill="none" stroke="currentColor" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/><circle cx="14" cy="66" r="7.5" fill="currentColor"/><circle cx="14" cy="18" r="7.5" fill="currentColor"/><circle cx="70" cy="18" r="7.5" fill="currentColor"/><circle cx="70" cy="66" r="7.5" fill="currentColor"/><circle cx="42" cy="50" r="11" fill="#7FA4FF"/></svg><span class="word">mnema</span></div>
     <nav class="mtabs" aria-label="General"><button class="tab" data-tab="inicio" type="button">Inicio</button><button class="tab mt-asig" data-tab="temario" type="button">Asignaturas</button><button class="tab mt-lang" data-tab="idiomas" type="button" hidden>Idiomas</button></nav>
     <button class="tab mini" type="button" data-act="search" data-tab="__search" aria-label="Buscar" title="Buscar"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
-    <button class="tab admin-link mini" data-tab="admin" type="button" hidden aria-label="Administración"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></button>
-    <button class="tab avatar acct-av mini" data-tab="cuenta" type="button" aria-label="Mi cuenta"></button>
+    <div class="amenu-wrap"><button class="avatar acct-av mini amenu-btn" type="button" data-act="acctMenu" aria-label="Menú de tu cuenta" aria-haspopup="menu" aria-expanded="false"></button><div class="amenu" role="menu" hidden></div></div>
   </header>
   <div class="mselrow"><label for="subjSel2" class="sr">Asignatura</label><select id="subjSel2" class="subj-sel"></select><label for="langSel2" class="sr">Idioma</label><select id="langSel2" class="subj-sel" hidden></select></div>
   <main class="wrap" id="main"></main>
@@ -2681,6 +2688,19 @@ function avatarInner(u){
   if(u)return esc(initials(u).toUpperCase());
   return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';
 }
+
+function acctMenuHtml(){const m=V.me;const isAdm=m&&m.isAdmin&&window.mnemaAdmin;
+  return '<div class="who"><b>'+esc(m?(m.displayName||m.username):'Mi cuenta')+'</b>'+(m&&m.username?'<small>@'+esc(m.username)+'</small>':'')+'</div>'+
+    '<button type="button" role="menuitem" data-am="cuenta">Mi cuenta</button>'+
+    (isAdm?'<button type="button" role="menuitem" data-am="admin">Panel de administración</button>':'')+
+    '<button type="button" role="menuitem" data-am="reload">Recargar la app</button>'+
+    (window.mnemaAccount?'<button type="button" role="menuitem" data-am="logout">Cerrar sesión</button>':'')}
+function closeAcctMenu(){const mn=$('.amenu');if(mn&&!mn.hidden){mn.hidden=true;const b=$('.amenu-btn');if(b)b.setAttribute('aria-expanded','false')}}
+document.addEventListener('click',e=>{const mn=$('.amenu');if(!mn)return;
+  const it=e.target.closest('.amenu [data-am]');
+  if(it){const k=it.dataset.am;closeAcctMenu();if(k==='reload'){reloadApp();return}if(k==='logout'){ACT.logout&&ACT.logout();return}V.tab=k;render();window.scrollTo(0,0);return}
+  if(!e.target.closest('.amenu-wrap'))closeAcctMenu()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAcctMenu()});
 function renderAvatarBtn(){document.querySelectorAll('.acct-av').forEach(b=>{b.innerHTML=avatarInner(V.me)});document.querySelectorAll('.acct-name').forEach(b=>{b.textContent=V.me?(V.me.displayName||V.me.username):'Mi cuenta'})}
 const HOST_THEME=document.documentElement.getAttribute('data-theme');
 function applyTheme(v,boot){
@@ -4305,6 +4325,7 @@ Object.assign(ACT,{
     if(A.mode==='practice'){const lv=LVof(A.code,A.level);const p=lv.papers.find(x=>x.id===ids[0]);lStart('practice',ids,p.parts.findIndex(sp=>sp.t===A.papers[0].parts[0].spec.t))}else lStart(A.mode,A.mode==='full'?null:ids)},
   lHome:()=>{lStopAudio();V.lang.A=null;V.lang.view='home';V.lang.rv=null;render();window.scrollTo(0,0)},
   lHistAll:()=>{V.lang.histAll=true;render()},
+  acctMenu:b=>{const mn=$('.amenu');if(!mn)return;if(!mn.hidden){closeAcctMenu();return}mn.innerHTML=acctMenuHtml();mn.hidden=false;b.setAttribute('aria-expanded','true');const f=mn.querySelector('button');f&&f.focus()},
   lSecGo:b=>lGoSec(b.dataset.s),
   search:()=>openSearch(),
   goTab:b=>{V.tab=b.dataset.t;if(V.tab==='temario')V.subjView='list';render();window.scrollTo(0,0)},
