@@ -3892,7 +3892,7 @@ function lBankText(f){if(!lBankTxt.has(f.id))lBankTxt.set(f.id,(async()=>{const 
   const pdf=/pdf/i.test(b.type)||/\.pdf$/i.test(f.n);if(!pdf&&!/^text\//.test(b.type))return '';
   const file=new File([b],pdf&&!/\.pdf$/i.test(f.n)?f.n+'.pdf':f.n,{type:b.type});const t=pdf?await pdfText(file):await file.text();setStatus('');return String(t||'').replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim()})().catch(e=>{lBankTxt.delete(f.id);throw e}));return lBankTxt.get(f.id)}
 async function lBankConvert(A,P,set,pp){
-  const ck='v1:'+set.id+':'+A.code+A.level+':'+P.key;
+  const ck='v2:'+set.id+':'+A.code+A.level+':'+P.key;
   const sp=Object.assign({},P.spec,{fr:A.code==='fr'});
   let c=null;try{c=await window.mnemaBank.getEx(ck)}catch(e){}
   if(c&&c.none)return null;
@@ -3918,7 +3918,10 @@ async function lBankConvert(A,P,set,pp){
     'JSON:'+schema.replace(/^\s*\{/,'{"instructions":"",')+'\n\nDOCUMENT:\n'+doc.slice(0,16000)+(key?'\n\nANSWER KEY:\n'+key.slice(0,8000):'')+'\nAnswer ONLY with the JSON.';
   const sm=await needSample();const r=await sm.json(prompt,{modelTier:'default'});
   if(!r||r.none){try{await window.mnemaBank.putEx(ck,{none:true})}catch(e){}return null}
-  if(sp.k==='listening'&&Array.isArray(r.extracts))r.extracts.forEach(e=>{const i=+e.audio;e.audio=Number.isInteger(i)&&audios[i]?audios[i].id:null;if(!e.audio)delete e.audio});
+  if(sp.k==='listening'&&Array.isArray(r.extracts)){const byName=v=>{const t=lNorm(v);return audios.findIndex(a=>lNorm(a.n)===t||lNorm(a.n).replace(/\.mp3$/,'')===t.replace(/\.mp3$/,''))};
+    r.extracts.forEach((e,ei)=>{let i=typeof e.audio==='number'||/^\s*\d+\s*$/.test(String(e.audio??''))?+e.audio:byName(e.audio||'');
+      if(!(i>=0&&audios[i])&&audios.length){const num=n=>audios.findIndex(a=>new RegExp('(exercice|activit[ée]|part|audio)\\s*'+n+'\\b','i').test(a.n));i=num(nPart);if(i<0)i=audios.length===1?0:Math.min(nPart-1+ei,audios.length-1)}
+      e.audio=i>=0&&audios[i]?audios[i].id:null;if(!e.audio)delete e.audio})}
   const d=lValid(sp,r);if(!d)return null;
   if(sp.k==='listening'&&!d.extracts.every(e=>e.audio||(e.script||[]).length))return null;
   try{await window.mnemaBank.putEx(ck,{data:d})}catch(e){}
@@ -4064,7 +4067,7 @@ function lGrade(p,lv,papers){
 const lAud=new Map();
 function lSeekable(e){return !!(e&&(e.audio||(window.mnemaTTS&&window.mnemaTTS.dialogue&&!(V.lang&&V.lang.noGem))))}
 async function lJoinWav(urls){
-  const bufs=[];for(const u of urls){try{const url=await u;const ab=await (await fetch(url)).arrayBuffer();bufs.push(new Uint8Array(ab))}catch(e){}}
+  const bufs=[];for(const u of urls){const url=await u;const r=await fetch(url);if(!r.ok)throw new Error('trozo');bufs.push(new Uint8Array(await r.arrayBuffer()))}
   if(!bufs.length)throw new Error('sin audio');
   const pcm=[];let rate=24000,ch=1,bits=16;
   bufs.forEach(b=>{const dv=new DataView(b.buffer);let off=12;let data=null;
@@ -4092,7 +4095,7 @@ function lMountAudio(){
         if(au.currentTime<1&&A){A.plays=A.plays||{};A.plays[id]=(A.plays[id]||0)+1;const pe=document.querySelector('[data-plays="'+id+'"]');if(pe)pe.textContent='Escuchado '+A.plays[id]+(A.plays[id]===1?' vez':' veces');lSaveDraft(A)}});
       const P=A&&A.papers.flatMap(p=>p.parts).find(x=>x.key===pk);const e=P&&P.data&&P.data.extracts[ei];
       const ready=url=>{au.src=url;au.hidden=false;st.remove()};
-      const fail=()=>{st.innerHTML='No se pudo preparar el audio.';};
+      const fail=()=>{if(A)lGemCache.delete(A.level+'|'+pk+'#'+ei+'|'+A.id);st.innerHTML='No se ha podido preparar el audio completo: por hoy se ha agotado el límite de voces naturales. <button class="btn small soft" type="button" data-act="lNoGem">Escuchar con otra voz</button>';};
       if(e&&e.audio&&window.mnemaBank)ready(window.mnemaBank.fileUrl(e.audio));
       else if(A&&e){const urls=lGemUrls(A,pk,ei);if(!urls.length)fail();else lJoinWav(urls).then(ready).catch(fail)}
       else fail();
@@ -4462,6 +4465,7 @@ Object.assign(ACT,{
   lDictBtn:b=>{const d=lDictO;if(!d)return;const k=b.dataset.k,i=+b.dataset.i;const cur=V.lang.dictT;
     if(cur&&cur.k===k&&cur.i===i){d.stop().catch(()=>{});V.lang.dictT=null;render();return}
     lStopAudio();V.lang.dictT={k,i};const pr=d.start();render();Promise.resolve(pr).catch(err=>{V.lang.dictT=null;render();if(err&&err.code==='not_granted')toast('Sin permiso para el micrófono: puedes escribir la respuesta.')})},
+  lNoGem:()=>{V.lang.noGem=true;lAud.forEach(b=>{const a=b.querySelector('audio');if(a){a.pause();a.removeAttribute('src')}});lAud.clear();render()},
   lRetryPart:b=>{const A=V.lang.A;const P=A.papers.flatMap(p=>p.parts).find(x=>x.key===b.dataset.k);if(P){P.error=null;P.data=null;lGenerate(A)}},
   lFinishPaper:()=>{const A=V.lang.A;lStopAudio();lFinishPaper(A)},
   lSaveExit:()=>{const A=V.lang.A;lStopAudio();clearInterval(V.langTimer);if(A&&!A.res){const pp=A.papers[A.pi];if(pp&&pp.endsAt){pp.left=Math.max(0,pp.endsAt-Date.now());pp.endsAt=null}lSaveDraft(A)}V.lang.A=null;V.lang.view='home';render();window.scrollTo(0,0);toast('Guardado. Lo tienes en «A medias».')},
