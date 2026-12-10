@@ -753,6 +753,7 @@ body.docopen{overflow:hidden}
 .lsi{width:44px;height:44px;border-radius:12px;background:var(--spark-soft);color:var(--spark);display:grid;place-items:center}
 .lsp{font-weight:600;color:var(--ink-2)}
 #langNav .tab span{white-space:normal;line-height:1.25;text-align:left}
+@media (max-width:900px){body.no-bnav .bnav{display:none!important}}
 </style>
 
 <div class="shell">
@@ -1285,6 +1286,7 @@ function renderMain(){
   document.querySelectorAll('.admin-link').forEach(b=>{b.hidden=!(V.me&&V.me.isAdmin&&window.mnemaAdmin)});
   renderAvatarBtn();
   renderLangNav();
+  {const noSubj=V.tab==='temario'&&V.subjView!=='detail';const sn=$('.side-subjg .side-nav');if(sn)sn.hidden=noSubj;const bs=$('.bnav-subj');if(bs&&V.tab!=='idiomas')bs.hidden=noSubj;document.body.classList.toggle('no-bnav',noSubj)}
   if(V.tab==='cuenta'){main.innerHTML='<div class="stack page">'+pageHead(s)+renderCuenta(s)+'</div>';return}
   if(V.tab==='admin'){main.innerHTML='<div class="stack page">'+pageHead(s)+renderAdmin()+'</div>';return}
   if(V.tab==='idiomas'){main.innerHTML='<div class="stack page">'+pageHead(s)+renderIdiomas()+'</div>';return}

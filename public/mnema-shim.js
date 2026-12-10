@@ -233,6 +233,13 @@
     features: () => api('GET', '/api/admin/features'),
     setFeature: (key, mode, users) => api('PUT', '/api/admin/features/' + encodeURIComponent(key), { mode, users })
   });
+  window.mnemaBank = Object.freeze({
+    list: (lang, level) => api('GET', '/api/bank?' + q({ lang, level })),
+    fileUrl: (id) => '/api/bank/file/' + encodeURIComponent(id),
+    async blob(id) { const r = await fetch('/api/bank/file/' + encodeURIComponent(id), { credentials: 'same-origin' }); if (!r.ok) { let m = ''; try { m = (await r.json()).error; } catch (e) {} throw new Error(m || 'No se pudo abrir el archivo'); } return r.blob(); },
+    getEx: (key) => api('GET', '/api/bank/ex/' + encodeURIComponent(key)),
+    putEx: (key, body) => api('PUT', '/api/bank/ex/' + encodeURIComponent(key), body)
+  });
   window.mnemaFeatures = Object.freeze({ async get(force) { const m = await me(force); return m.features || {}; } });
 
   /* ---- instalar como app ---- */
