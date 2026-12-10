@@ -753,8 +753,8 @@ app.post('/api/tts/dialogue', auth, async (req, res) => {
   const names = [...new Set(lines.map(l => l.s))];
   if (names.length > 2) return res.status(400).json({ code: 'too_many_speakers' });
   const level = String(req.body.level || '').replace(/[^A-C12]/g, '').slice(0, 2);
-  const style = lang === 'en' ? 'Read this like a real recording from a Cambridge English ' + level + ' listening exam: natural British accents, clear, at a natural pace for that level, with real intonation.' : 'Lis ceci comme un vrai enregistrement d\'examen DELF/DALF ' + level + ' : accent de France, voix naturelles et claires, rythme adapté au niveau, intonation réelle.';
-  const text = style + '\n' + (names.length > 1 ? lines.map(l => l.s + ': ' + l.t).join('\n') : lines.map(l => l.t).join(' '));
+  // solo el texto a leer: cualquier indicación añadida la lee en voz alta
+  const text = names.length > 1 ? lines.map(l => l.s + ': ' + l.t).join('\n') : lines.map(l => l.t).join(' ');
   const voices = names.map(n => ({ speaker: n, voice: lines.find(l => l.s === n).v }));
   const key = crypto.createHash('sha256').update('gem-dialogue|' + JSON.stringify(voices) + '|' + text).digest('hex');
   const hit = await pool.query('SELECT mime, data FROM tts_cache WHERE key=$1', [key]);

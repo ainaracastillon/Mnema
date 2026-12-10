@@ -744,6 +744,15 @@ body.docopen{overflow:hidden}
 .lrub{padding:14px 16px;border-radius:14px;background:var(--surface);border:1.5px solid var(--line);display:flex;flex-direction:column;gap:6px}
 .lrub p{margin:0;font-size:15.5px;line-height:1.55;font-weight:500}
 .lrub .faint{font-size:13px}
+.bnav-lang{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:2px}
+.bnav-lang[hidden]{display:none!important}
+@media (min-width:901px){.bnav-lang{display:none!important}}
+.lsecs{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
+.lsecc{appearance:none;display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;background:var(--surface);border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;cursor:pointer;font:inherit;color:inherit;min-height:64px}
+.lsecc:hover{border-color:var(--spark)}
+.lsi{width:44px;height:44px;border-radius:12px;background:var(--spark-soft);color:var(--spark);display:grid;place-items:center}
+.lsp{font-weight:600;color:var(--ink-2)}
+#langNav .tab span{white-space:normal;line-height:1.25;text-align:left}
 </style>
 
 <div class="shell">
@@ -753,7 +762,8 @@ body.docopen{overflow:hidden}
     <button class="tab" data-tab="temario" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Asignaturas</span></button>
     <button class="tab" data-tab="idiomas" type="button" hidden><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>Idiomas</span></button>
   </nav>
-  <section class="side-group" aria-label="Asignatura elegida">
+  <section class="side-group side-lang" aria-label="Idioma elegido" hidden><div class="side-subj"><label for="langSel" class="side-lbl">Idioma elegido</label><select id="langSel" class="subj-sel"></select></div><nav class="side-nav" id="langNav" aria-label="Secciones del idioma"></nav></section>
+  <section class="side-group side-subjg" aria-label="Asignatura elegida">
     <div class="side-subj"><label for="subjSel" class="side-lbl">Asignatura elegida</label><select id="subjSel" class="subj-sel"></select></div>
     <nav class="side-nav" aria-label="Secciones de la asignatura">
       <button class="tab" data-tab="contenido" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 12h5"/></svg><span>Contenido</span></button>
@@ -776,7 +786,7 @@ body.docopen{overflow:hidden}
     <div class="side-brand"><svg width="30" height="30" viewBox="0 0 84 84" aria-hidden="true"><polyline points="14,66 14,18 42,50 70,18 70,66" fill="none" stroke="currentColor" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/><circle cx="14" cy="66" r="7.5" fill="currentColor"/><circle cx="14" cy="18" r="7.5" fill="currentColor"/><circle cx="70" cy="18" r="7.5" fill="currentColor"/><circle cx="70" cy="66" r="7.5" fill="currentColor"/><circle cx="42" cy="50" r="11" fill="#7FA4FF"/></svg><span class="word">mnema</span></div>
     <button class="tab mini mt-asig" data-tab="temario" type="button" aria-label="Asignaturas" title="Asignaturas"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
     <button class="tab mini mt-lang" data-tab="idiomas" type="button" hidden aria-label="Idiomas" title="Idiomas"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></button>
-    <label for="subjSel2" class="sr">Asignatura</label><select id="subjSel2" class="subj-sel"></select>
+    <label for="subjSel2" class="sr">Asignatura</label><select id="subjSel2" class="subj-sel"></select><label for="langSel2" class="sr">Idioma</label><select id="langSel2" class="subj-sel" hidden></select>
     <button class="tab admin-link mini" data-tab="admin" type="button" hidden aria-label="Administración"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></button>
     <button class="reload-btn mini" type="button" data-act="reloadApp" aria-label="Recargar" title="Recargar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
     <button class="tab avatar acct-av mini" data-tab="cuenta" type="button" aria-label="Mi cuenta"></button>
@@ -784,6 +794,7 @@ body.docopen{overflow:hidden}
   <main class="wrap" id="main"></main>
 </div>
 <nav class="bnav" aria-label="Secciones">
+  <div class="bnav-lang" role="group" aria-label="Del idioma elegido" hidden></div>
   <div class="bnav-subj" role="group" aria-label="De la asignatura elegida">
     <button class="tab" data-tab="contenido" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 12h5"/></svg><span>Contenido</span></button>
     <button class="tab" data-tab="hoy" type="button"><svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span>Hoy</span></button>
@@ -1157,7 +1168,7 @@ function exampleBanner(s){
 /* ---------- render ---------- */
 const main=$('#main');
 const PAGE={
-  idiomas:s=>{const c=V.lang&&V.lang.code;if(!c)return ['Idiomas','Prepara exámenes oficiales de idiomas con ejercicios y simulacros corregidos.','Idiomas'];const L=langDoc(c);const lv=lvOf(L);return [LANGS[c].name,lv?(V.lang.A&&V.lang.view==='attempt'?V.lang.A.label:'Ejercicios y simulacros del '+lv.exam+', corregidos al terminar.'):'Elige el nivel que te vas a sacar.','Idiomas']},
+  idiomas:s=>{const c=V.lang&&V.lang.code;if(!c)return ['Idiomas','Prepara exámenes oficiales de idiomas con ejercicios y simulacros corregidos.','Idiomas'];const L=langDoc(c);const lv=lvOf(L);const sc=lSecs().find(x=>x.s===lCurSec());return [LANGS[c].name+(sc&&sc.s!=='home'&&!V.lang.A?' · '+sc.t:''),lv?(V.lang.A&&V.lang.view==='attempt'?V.lang.A.label:sc&&sc.s==='sim'?'Simulacros con el tiempo oficial, corregidos con nota estimada.':sc&&sc.s==='hist'?'Todo lo que has hecho, con su corrección.':sc&&sc.s!=='home'?'Ejercicios de esta prueba del '+lv.exam+', corregidos al terminar.':'Ejercicios y simulacros del '+lv.exam+', corregidos al terminar.'):'Elige el nivel que te vas a sacar.','Idiomas']},
   hoy:s=>[greeting(),'Esto es lo que te toca hoy en '+s.name+'.','Tu día'],
   temario:s=>V.subjView==='detail'&&s&&s.id?[s.name,'Sube el temario de esta asignatura y estudia cada tema con resúmenes, mapas, pódcast y tablas.',(folderOf(s)?folderOf(s).name:'Asignatura')]:['Asignaturas','Organiza tus asignaturas en carpetas y sube el temario de cada una.','Tus asignaturas'],
   tarjetas:s=>['Tarjetas','Repasa cada concepto justo antes de que se te olvide.',s.name],
@@ -1175,7 +1186,7 @@ function closeTarget(){
   if(V.tab==='tarjetas'&&(V.review||V.game))return 'tarjetas';
   if(V.tab==='temario'&&V.subjView==='detail'){if(V.readMat||V.openTopic)return 'fold';if(V.subjTab==='biblioteca'||V.subjTab==='examen')return 'temarioTab';return 'list'}
   if(V.tab==='cuenta'&&V.manSec)return 'manual';
-  if(V.tab==='idiomas'){if(V.lang&&V.lang.A)return 'langHome';if(V.lang&&V.lang.code)return 'langs';return 'hoy'}
+  if(V.tab==='idiomas'){if(V.lang&&V.lang.A)return 'langHome';if(V.lang&&V.lang.code&&V.lang.sec&&V.lang.sec!=='home')return 'langSecHome';if(V.lang&&V.lang.code)return 'langs';return 'hoy'}
   if(['tests','tarjetas','tutor','progreso'].includes(V.tab))return s?'contenido':'hoy';
   if(V.tab==='hoy')return null;
   return 'hoy';
@@ -1191,6 +1202,7 @@ function closeUp(){
   else if(t==='list'){V.subjView='list'}
   else if(t==='manual'){V.manSec=null}
   else if(t==='langHome'){if(V.lang.A&&!V.lang.A.res&&V.lang.view==='attempt'){ACT.lSaveExit();return}lStopAudio();V.lang.A=null;V.lang.view='home';V.lang.rv=null}
+  else if(t==='langSecHome'){V.lang.sec='home'}
   else if(t==='langs'){lStopAudio();V.lang={code:null,view:'home'}}
   else if(t==='contenido'){V.test=null;V.review=null;V.game=null;V.subjTab='temario';V.tab='temario';V.subjView='detail'}
   else {V.test=null;V.review=null;V.game=null;V.tab='hoy'}
@@ -1266,11 +1278,12 @@ function renderMain(){
   const opts=(list.length?list.map(x=>'<option value="'+esc(x.id)+'"'+(s&&x.id===s.id?' selected':'')+'>'+(x.example?'Ejemplo · ':'')+esc(x.name)+'</option>').join(''):'<option value="">Sin asignaturas</option>')+'<option value="__new">＋ Nueva asignatura…</option>';
   ['#subjSel','#subjSel2'].forEach(id=>{const el=$(id);if(el)el.innerHTML=opts});
   if(V.tab==='admin'&&!(V.me&&V.me.isAdmin&&window.mnemaAdmin))V.tab='hoy';
-  document.querySelectorAll('.tab[data-tab="idiomas"]').forEach(b=>{b.hidden=!featOn('idiomas')});
+  document.querySelectorAll('.tab[data-tab="idiomas"]:not([data-lsec])').forEach(b=>{b.hidden=!featOn('idiomas')});
   if(V.tab==='idiomas'&&V.feat&&!featOn('idiomas'))V.tab='hoy';
-  const onContent=V.tab==='temario'&&V.subjView==='detail';document.querySelectorAll('.tab').forEach(t=>{const k=t.dataset.tab;const on=k==='contenido'?onContent:k==='temario'?(V.tab==='temario'&&!onContent):k===V.tab;t.setAttribute('aria-current',on?'page':'false')});
+  const onContent=V.tab==='temario'&&V.subjView==='detail';document.querySelectorAll('.tab:not([data-lsec])').forEach(t=>{const k=t.dataset.tab;const on=k==='contenido'?onContent:k==='temario'?(V.tab==='temario'&&!onContent):k===V.tab;t.setAttribute('aria-current',on?'page':'false')});
   document.querySelectorAll('.admin-link').forEach(b=>{b.hidden=!(V.me&&V.me.isAdmin&&window.mnemaAdmin)});
   renderAvatarBtn();
+  renderLangNav();
   if(V.tab==='cuenta'){main.innerHTML='<div class="stack page">'+pageHead(s)+renderCuenta(s)+'</div>';return}
   if(V.tab==='admin'){main.innerHTML='<div class="stack page">'+pageHead(s)+renderAdmin()+'</div>';return}
   if(V.tab==='idiomas'){main.innerHTML='<div class="stack page">'+pageHead(s)+renderIdiomas()+'</div>';return}
@@ -3927,6 +3940,26 @@ async function lPlay(key,ei){
 function lv_rate(l){return {A2:0.88,B1:0.93,B2:1,C1:1.02,C2:1.04}[l]||1}
 
 /* ---------- pantallas ---------- */
+/* ---------- navegación lateral / inferior cuando estás en Idiomas ---------- */
+const LICON={home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',read:'<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 5.5v16"/>',write:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',listen:'<path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/>',speak:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',sim:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>',done:'<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',oral:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/>'};
+const LPAPER={ruoe:['Reading and Use of English','Reading','read'],rw:['Reading and Writing','Reading','read'],reading:['Reading','Reading','read'],writing:['Writing','Writing','write'],listening:['Listening','Listening','listen'],speaking:['Speaking','Speaking','speak'],
+  co:["Compréhension de l'oral",'Oral','listen'],ce:['Compréhension des écrits','Lecture','read'],pe:['Production écrite','Écrit','write'],po:['Production orale','Parler','speak'],oral:['Oral','Oral','oral'],ecrit:['Écrit','Écrit','write']};
+function lIco(k){return '<svg class="ni" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(LICON[k]||LICON.read)+'</svg>'}
+function lSecs(){const st=V.lang;if(!st||!st.code)return [];const L=langDoc(st.code);const lv=lvOf(L);if(!lv)return [];
+  return [{s:'home',t:'Resumen',sh:'Inicio',i:'home'}].concat(lv.papers.map(p=>({s:p.id,t:(LPAPER[p.id]||[p.name])[0],sh:(LPAPER[p.id]||[p.name,p.name])[1],i:(LPAPER[p.id]||[0,0,'read'])[2]})),[{s:'sim',t:'Simulacro',sh:'Simulacro',i:'sim'},{s:'hist',t:'Hechos',sh:'Hechos',i:'done'}])}
+function lCurSec(){const st=V.lang;return st&&st.A?'':(st&&st.sec)||'home'}
+function renderLangNav(){
+  const inL=V.tab==='idiomas'&&featOn('idiomas');const st=V.lang||{};
+  const sl=$('.side-lang'),sg=$('.side-subjg'),bl=$('.bnav-lang'),bs=$('.bnav-subj'),s2=$('#subjSel2'),l2=$('#langSel2');
+  if(sl)sl.hidden=!inL;if(sg)sg.hidden=inL;if(bl)bl.hidden=!inL;if(bs)bs.hidden=inL;if(s2)s2.hidden=inL;if(l2)l2.hidden=!inL;
+  if(!inL)return;
+  const opts=(st.code?'':'<option value="">Elige un idioma…</option>')+Object.entries(LANGS).map(([c,x])=>{const lv=lvOf(langDoc(c));return '<option value="'+c+'"'+(st.code===c?' selected':'')+'>'+esc(x.name)+(lv?' · '+esc(lv.exam):'')+'</option>'}).join('');
+  ['#langSel','#langSel2'].forEach(id=>{const el=$(id);if(el)el.innerHTML=opts});
+  const secs=lSecs();const cur=lCurSec();
+  const btn=(x,mob)=>'<button class="tab" type="button" data-tab="idiomas" data-lsec="'+x.s+'" aria-current="'+(cur===x.s?'page':'false')+'">'+lIco(x.i)+'<span>'+esc(mob?x.sh:x.t)+'</span></button>';
+  const nav=$('#langNav');if(nav)nav.innerHTML=secs.map(x=>btn(x,false)).join('');
+  if(bl){const ms=secs.filter(x=>x.s!=='hist');bl.style.setProperty('--n',Math.max(1,ms.length));bl.innerHTML=ms.map(x=>btn(x,true)).join('')}
+}
 function renderIdiomas(){
   V.lang=V.lang||{code:null,view:'home'};const st=V.lang;
   if(!st.code){
@@ -3957,10 +3990,20 @@ function renderLHome(L,lv){
   const sim='<div class="panel stack"><div><span class="eyebrow">Simulacro</span><h3 style="margin:2px 0 0">Examen con tiempo real</h3><p class="muted" style="margin:4px 0 0;font-size:14px">Cada prueba con el tiempo oficial. Al terminar se corrige y te da una nota estimada.</p></div>'+
     '<button class="btn" type="button" data-act="lSim" data-p="__all">Examen completo · '+fmtMin(paperMin(lv))+'</button>'+
     '<div class="lpapers">'+lv.papers.map(p=>'<button class="btn soft" type="button" data-act="lSim" data-p="'+p.id+'">'+esc(p.name)+' · '+fmtMin(p.min)+'</button>').join('')+'</div></div>';
+  const partsOf=((p)=>'<div class="stack" style="gap:6px"><b style="font-size:14.5px">'+esc(p.name)+'</b><div class="lparts">'+p.parts.map((sp,i)=>{const dn=(L.done||{})[L.level+'|'+p.id+'_'+(i+1)];return '<button class="lpart" type="button" data-act="lPractice" data-p="'+p.id+'" data-i="'+i+'"><span class="lpn">'+(p.parts.length>1?LANGS[L.id].pw+' '+(i+1):'')+'</span><b>'+esc(sp.t)+'</b><span class="muted">'+esc(sp.d)+'</span><span class="lpdone">'+(dn?'<span class="chip good">'+dn.n+' hecho'+(dn.n>1?'s':'')+' · media '+Math.round(dn.sum/dn.n*100)+' %</span>':'')+'<span class="chip spark">Ejercicio nuevo →</span></span></button>'}).join('')+'</div></div>');
   const prac='<div class="panel stack"><div><span class="eyebrow">Practicar</span><h3 style="margin:2px 0 0">Ejercicios por partes</h3><p class="muted" style="margin:4px 0 0;font-size:14px">Cada vez te creo un ejercicio nuevo, distinto de los que ya has hecho. Al terminar se corrige, pasa a «Hechos» y ya tienes otro esperándote.</p></div>'+
-    lv.papers.map(p=>'<div class="stack" style="gap:6px"><b style="font-size:14.5px">'+esc(p.name)+'</b><div class="lparts">'+p.parts.map((sp,i)=>{const dn=(L.done||{})[L.level+'|'+p.id+'_'+(i+1)];return '<button class="lpart" type="button" data-act="lPractice" data-p="'+p.id+'" data-i="'+i+'"><span class="lpn">'+(p.parts.length>1?LANGS[L.id].pw+' '+(i+1):'')+'</span><b>'+esc(sp.t)+'</b><span class="muted">'+esc(sp.d)+'</span><span class="lpdone">'+(dn?'<span class="chip good">'+dn.n+' hecho'+(dn.n>1?'s':'')+' · media '+Math.round(dn.sum/dn.n*100)+' %</span>':'')+'<span class="chip spark">Ejercicio nuevo →</span></span></button>'}).join('')+'</div></div>').join('')+'</div>';
+    lv.papers.map(p=>partsOf(p)).join('')+'</div>';
   const hist=h.length?'<div class="panel"><h3 style="margin-bottom:6px">Hechos</h3>'+h.slice().reverse().slice(0,V.lang.histAll?40:8).map(x=>{const has=(L.attempts||[]).some(a=>a.id===x.id);return '<div class="mrow hrow"><span class="nm">'+esc(x.label)+' <span class="faint" style="font-size:12.5px">· '+fmtDate(x.date)+'</span></span>'+mbar(x.pct)+'<span class="num" style="text-align:right">'+Math.round(x.pct*100)+' %</span>'+(has?'<button class="btn small ghost" type="button" data-act="lReview" data-id="'+esc(x.id)+'">Ver corrección</button>':'<span></span>')+'</div>'}).join('')+(h.length>8&&!V.lang.histAll?'<button class="linkbtn" type="button" data-act="lHistAll" style="margin-top:8px">Ver todos ('+h.length+')</button>':'')+'</div>':'';
-  return '<div class="stack">'+head+draft+sim+prac+hist+'</div>';
+  const sec=lCurSec();const P=lv.papers.find(x=>x.id===sec);
+  if(P){const a=avg(P.id);const hp=h.filter(x=>(x.papers||[]).some(y=>y.id===P.id));
+    return '<div class="stack">'+draft+'<div class="panel stack"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px"><div><span class="eyebrow">'+esc(lv.exam)+' · '+fmtMin(P.min)+'</span><h2 class="sec" style="margin:2px 0 0">'+esc(P.name)+'</h2><p class="muted" style="margin:4px 0 0;font-size:14px">'+P.parts.length+' parte'+(P.parts.length>1?'s':'')+(a!=null?' · tu media: '+Math.round(a*100)+' %':'')+'</p></div><button class="btn" type="button" data-act="lSim" data-p="'+P.id+'">Simulacro de esta prueba</button></div>'+(a!=null?mbar(a):'')+'</div>'+
+      '<div class="panel stack"><div><span class="eyebrow">Practicar</span><h3 style="margin:2px 0 0">Elige una parte</h3><p class="muted" style="margin:4px 0 0;font-size:14px">Cada vez te creo un ejercicio nuevo, distinto de los que ya has hecho, con las instrucciones del examen.</p></div>'+partsOf(P).replace(/^<div class="stack" style="gap:6px"><b style="font-size:14.5px">[^<]*<\/b>/,'<div class="stack" style="gap:6px">')+'</div></div>';}
+  if(sec==='sim')return '<div class="stack">'+draft+sim+'</div>';
+  if(sec==='hist'){V.lang.histAll=true;return '<div class="stack">'+(hist||'<div class="panel empty"><h2 class="sec">Todavía no has hecho nada</h2><p class="muted">Cuando termines un ejercicio o un simulacro aparecerá aquí con su corrección.</p></div>')+'</div>'}
+  const cards='<div class="lsecs">'+lv.papers.map(p=>{const a=avg(p.id);const m=LPAPER[p.id]||[p.name,p.name,'read'];return '<button class="lsecc" type="button" data-act="lSecGo" data-s="'+p.id+'"><span class="lsi">'+lIco(m[2])+'</span><span class="stack" style="gap:2px;text-align:left"><b>'+esc(p.name)+'</b><span class="muted" style="font-size:13px">'+p.parts.length+' parte'+(p.parts.length>1?'s':'')+' · '+fmtMin(p.min)+'</span></span><span class="num lsp">'+(a==null?'':Math.round(a*100)+' %')+'</span></button>'}).join('')+
+    '<button class="lsecc" type="button" data-act="lSecGo" data-s="sim"><span class="lsi">'+lIco('sim')+'</span><span class="stack" style="gap:2px;text-align:left"><b>Simulacro</b><span class="muted" style="font-size:13px">Examen completo o por pruebas</span></span><span></span></button></div>';
+  const recent=h.length?'<div class="panel"><div class="row" style="justify-content:space-between"><h3 style="margin:0 0 6px">Lo último que has hecho</h3><button class="linkbtn" type="button" data-act="lSecGo" data-s="hist">Ver todo</button></div>'+h.slice().reverse().slice(0,3).map(x=>'<div class="mrow"><span class="nm">'+esc(x.label)+' <span class="faint" style="font-size:12.5px">· '+fmtDate(x.date)+'</span></span>'+mbar(x.pct)+'<span class="num" style="text-align:right">'+Math.round(x.pct*100)+' %</span></div>').join('')+'</div>':'';
+  return '<div class="stack">'+head+draft+cards+recent+'</div>';
 }
 function lPartStatus(P){if(P.data)return '';if(P.error)return 'err';return 'load'}
 /* ---------- instrucciones oficiales de cada parte (como en el examen) ---------- */
@@ -4092,6 +4135,9 @@ function renderLResult(A){
   return '<div class="stack">'+top+papers+parts+'</div>';
 }
 
+function lGoSec(sec){const st=V.lang||(V.lang={code:null,view:'home'});
+  if(st.A&&!st.A.res&&st.view==='attempt'){const A=st.A;lStopAudio();clearInterval(V.langTimer);const pp=A.papers[A.pi];if(pp&&pp.endsAt){pp.left=Math.max(0,pp.endsAt-Date.now());pp.endsAt=null}lSaveDraft(A);toast('He guardado el ejercicio en «A medias».')}
+  lStopAudio();st.A=null;st.view='home';st.rv=null;st.sec=sec;st.pickLevel=false;V.tab='idiomas';render();window.scrollTo(0,0)}
 /* ---------- acciones ---------- */
 Object.assign(ACT,{
   lOpen:b=>{V.lang={code:b.dataset.code,view:'home'};render();window.scrollTo(0,0)},
@@ -4118,7 +4164,8 @@ Object.assign(ACT,{
   lAgain:()=>{const A=V.lang.A;const ids=A.papers.map(p=>p.id);const L=langDoc(V.lang.code);if(L.level!==A.level){V.lang.A=null;V.lang.view='home';render();return}
     if(A.mode==='practice'){const lv=LVof(A.code,A.level);const p=lv.papers.find(x=>x.id===ids[0]);lStart('practice',ids,p.parts.findIndex(sp=>sp.t===A.papers[0].parts[0].spec.t))}else lStart(A.mode,A.mode==='full'?null:ids)},
   lHome:()=>{lStopAudio();V.lang.A=null;V.lang.view='home';V.lang.rv=null;render();window.scrollTo(0,0)},
-  lHistAll:()=>{V.lang.histAll=true;render()}
+  lHistAll:()=>{V.lang.histAll=true;render()},
+  lSecGo:b=>lGoSec(b.dataset.s)
 });
 document.addEventListener('input',e=>{const el=e.target;if(!el||!el.dataset||!el.dataset.lk||!V.lang||!V.lang.A||V.lang.A.res)return;
   const A=V.lang.A;const a=A.ans[el.dataset.lk]||(A.ans[el.dataset.lk]={});a[el.dataset.li]=el.value;
@@ -4128,7 +4175,8 @@ document.addEventListener('change',e=>{const el=e.target;if(el&&el.id==='lExamDa
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&V.lang&&V.lang.A&&!V.lang.A.res){try{lSaveDraft(V.lang.A);Store.flush&&Store.flush()}catch(e){}}});
 
 document.addEventListener('click',e=>{
-  const tab=e.target.closest('.tab');if(tab){if(tab.dataset.tab==='contenido'){const c0=cur();if(c0){V.subjTab='temario';openSubject(c0.id)}else{V.tab='temario';V.subjView='list';render()}window.scrollTo(0,0);return}V.tab=tab.dataset.tab;if(V.tab==='temario')V.subjView='list';render();window.scrollTo(0,0);return}
+  const tab=e.target.closest('.tab');if(tab&&tab.dataset.lsec){lGoSec(tab.dataset.lsec);return}
+  if(tab){if(tab.dataset.tab==='contenido'){const c0=cur();if(c0){V.subjTab='temario';openSubject(c0.id)}else{V.tab='temario';V.subjView='list';render()}window.scrollTo(0,0);return}V.tab=tab.dataset.tab;if(V.tab==='temario')V.subjView='list';render();window.scrollTo(0,0);return}
   const mk=e.target.closest('#reader mark');
   if(mk){const sel=window.getSelection();if(!sel||sel.isCollapsed){const m=curMat();const h=m&&(m.hl||[]).find(x=>x.id===mk.dataset.h);if(h){hlModal(m,h);return}}}
   const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
@@ -4139,6 +4187,7 @@ document.addEventListener('change',e=>{
   const el=e.target;const s=cur();
   if(onAccountChange(el))return;
   if((el.id==='subjSel'||el.id==='subjSel2')&&el.value==='__new'){render();ACT.newSubject();return}
+  if(el.id==='langSel'||el.id==='langSel2'){if(el.value){lStopAudio();V.lang={code:el.value,view:'home',sec:'home'};V.tab='idiomas';render();window.scrollTo(0,0)}return}
   if(el.id==='subjSel'||el.id==='subjSel2'){S.meta.activeId=el.value;V.review=null;V.test=null;V.openTopic=null;saveMeta();render();return}
   if(el.id==='fileIn'){handleFiles(el.files);el.value='';return}
   if(el.id==='scopedIn'){const t=V.uploadTarget||{};V.uploadTarget=null;handleFiles(el.files,t);el.value='';return}
