@@ -200,9 +200,15 @@
 
   /* ---- voces naturales ---- */
   window.mnemaTTS = Object.freeze({
-    async audio(text, voz) {
+    async audio(text, voz, lang) {
       const m = await me(); if (!m.user || !m.tts) throw { code: 'unavailable' };
-      const r = await fetch('/api/tts', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, voz }) });
+      const r = await fetch('/api/tts', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, voz, lang: lang === 'en' ? 'en' : undefined }) });
+      if (!r.ok) throw { code: 'unavailable', status: r.status };
+      return URL.createObjectURL(await r.blob());
+    },
+    async dialogue(lang, lines, level) {
+      const m = await me(); if (!m.user) throw { code: 'unavailable' };
+      const r = await fetch('/api/tts/dialogue', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang, lines, level }) });
       if (!r.ok) throw { code: 'unavailable', status: r.status };
       return URL.createObjectURL(await r.blob());
     }

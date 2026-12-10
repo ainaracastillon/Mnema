@@ -637,8 +637,10 @@ app.get('/api/ai/job/:id', auth, (req, res) => {
 /* voces naturales para pódcast y lectura en voz alta (Cloudflare Workers AI · Deepgram Aura 2 en español) */
 const TTS_MODEL = process.env.CLOUDFLARE_TTS_MODEL || '@cf/deepgram/aura-2-es';
 const TTS_VOICES = { A: process.env.TTS_VOICE_A || 'carina', B: process.env.TTS_VOICE_B || 'alvaro' };
-async function cfTTS(text, speaker) {
-  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/run/${TTS_MODEL}`, {
+const TTS_MODEL_EN = process.env.CLOUDFLARE_TTS_MODEL_EN || '@cf/deepgram/aura-1';
+const TTS_VOICES_EN = { A: process.env.TTS_VOICE_EN_A || 'luna', B: process.env.TTS_VOICE_EN_B || 'orion' };
+async function cfTTS(text, speaker, model) {
+  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/run/${model || TTS_MODEL}`, {
     method: 'POST', headers: { authorization: 'Bearer ' + CF_API_TOKEN, 'content-type': 'application/json' },
     body: JSON.stringify({ text, speaker, encoding: 'mp3' })
   });
@@ -658,13 +660,14 @@ app.post('/api/tts', auth, async (req, res) => {
   if (!HAS_CF) return res.status(503).json({ code: 'unavailable', message: 'Las voces naturales no están configuradas.' });
   const text = String(req.body.text || '').replace(/\s+/g, ' ').trim().slice(0, 1800);
   const voz = req.body.voz === 'B' ? 'B' : 'A';
+  const en = req.body.lang === 'en';const model = en ? TTS_MODEL_EN : TTS_MODEL;const speaker = (en ? TTS_VOICES_EN : TTS_VOICES)[voz];
   if (!text) return res.status(400).json({ code: 'bad_request', message: 'Falta el texto.' });
-  const key = crypto.createHash('sha256').update(TTS_MODEL + '|' + TTS_VOICES[voz] + '|' + text).digest('hex');
+  const key = crypto.createHash('sha256').update(model + '|' + speaker + '|' + text).digest('hex');
   const hit = await pool.query('SELECT mime, data FROM tts_cache WHERE key=$1', [key]);
   if (hit.rows[0]) { res.setHeader('Content-Type', hit.rows[0].mime); res.setHeader('Cache-Control', 'private, max-age=31536000'); return res.end(hit.rows[0].data); }
   if (!limit('tts:' + req.uid, 600, 3600e3)) return res.status(429).json({ code: 'rate_limited', message: 'Has generado mucho audio seguido. Espera un poco.' });
   let out;
-  try { out = await cfTTS(text, TTS_VOICES[voz]); }
+  try { out = await cfTTS(text, speaker, model); }
   catch (e) { console.error(e.message); return res.status(502).json({ code: 'unavailable', message: 'No se pudo generar la voz.' }); }
   pool.query('INSERT INTO tts_cache (key, mime, data) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING', [key, out.mime, out.data]).catch(() => {});
   res.setHeader('Content-Type', out.mime); res.setHeader('Cache-Control', 'private, max-age=31536000'); res.end(out.data);
@@ -676,6 +679,62 @@ app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], m
 app.get('*', (req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'public', 'index.html')); });
 
 app.use((err, req, res, next) => { if (!err.expose) console.error(err); if (res.headersSent) return res.end(); res.status(err.status || 500).json({ error: err.expose ? err.message : err.status === 413 ? 'Archivo demasiado grande.' : 'Error del servidor. Inténtalo de nuevo.' }); });
+
+
+/* ---- voces de Gemini (muestras para elegir voz de los Listening) ---- */
+const GEM_TTS_MODELS = (process.env.GEMINI_TTS_MODELS || 'gemini-3.8-flash-tts,gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts').split(',').map(x => x.trim()).filter(Boolean);
+function pcmToWav(pcm, rate) {
+  const h = Buffer.alloc(44); const n = pcm.length;
+  h.write('RIFF', 0); h.writeUInt32LE(36 + n, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(n, 40);
+  return Buffer.concat([h, pcm]);
+}
+async function geminiTTS(prompt, voices) {
+  const speechConfig = voices.length > 1
+    ? { multiSpeakerVoiceConfig: { speakerVoiceConfigs: voices.map(v => ({ speaker: v.speaker, voiceConfig: { prebuiltVoiceConfig: { voiceName: v.voice } } })) } }
+    : { voiceConfig: { prebuiltVoiceConfig: { voiceName: voices[0].voice } } };
+  let last = '';
+  for (const model of GEM_TTS_MODELS) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST', headers: { 'x-goog-api-key': GEMINI_API_KEY, 'content-type': 'application/json' }, signal: AbortSignal.timeout(90000),
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig } })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { last = model + ' ' + r.status + ' ' + JSON.stringify(j).slice(0, 200); continue; }
+      const part = ((((j.candidates || [])[0] || {}).content || {}).parts || []).find(x => x.inlineData && x.inlineData.data);
+      if (!part) { last = model + ' sin audio'; continue; }
+      const mime = part.inlineData.mimeType || '';
+      const rate = +((mime.match(/rate=(\d+)/) || [])[1] || 24000);
+      const raw = Buffer.from(part.inlineData.data, 'base64');
+      return { model, mime: 'audio/wav', data: /wav/.test(mime) ? raw : pcmToWav(raw, rate) };
+    } catch (e) { last = model + ' ' + e.message; }
+  }
+  throw new Error(last || 'sin modelos');
+}
+/* Listening: un fragmento de diálogo (1 o 2 voces) leído por Gemini; se guarda en caché */
+const GEM_VOICES = new Set(['Kore','Puck','Aoede','Charon','Leda','Orus','Zephyr','Fenrir','Callirrhoe','Autonoe','Enceladus','Iapetus','Umbriel','Algieba','Despina','Erinome','Algenib','Rasalgethi','Laomedeia','Achernar','Alnilam','Schedar','Gacrux','Pulcherrima','Achird','Zubenelgenubi','Vindemiatrix','Sadachbia','Sadaltager','Sulafat']);
+app.post('/api/tts/dialogue', auth, async (req, res) => {
+  if (!HAS_GEMINI) return res.status(503).json({ code: 'unavailable' });
+  const lang = req.body.lang === 'fr' ? 'fr' : 'en';
+  const lines = (Array.isArray(req.body.lines) ? req.body.lines : []).slice(0, 60).map(l => ({ s: String(l.speaker || 'A').replace(/[^A-Za-z0-9]/g, '').slice(0, 12) || 'A', v: GEM_VOICES.has(l.voice) ? l.voice : 'Kore', t: String(l.text || '').replace(/\s+/g, ' ').trim().slice(0, 1500) })).filter(l => l.t);
+  if (!lines.length) return res.status(400).json({ code: 'bad_request' });
+  const names = [...new Set(lines.map(l => l.s))];
+  if (names.length > 2) return res.status(400).json({ code: 'too_many_speakers' });
+  const level = String(req.body.level || '').replace(/[^A-C12]/g, '').slice(0, 2);
+  const style = lang === 'en' ? 'Read this like a real recording from a Cambridge English ' + level + ' listening exam: natural British accents, clear, at a natural pace for that level, with real intonation.' : 'Lis ceci comme un vrai enregistrement d\'examen DELF/DALF ' + level + ' : accent de France, voix naturelles et claires, rythme adapté au niveau, intonation réelle.';
+  const text = style + '\n' + (names.length > 1 ? lines.map(l => l.s + ': ' + l.t).join('\n') : lines.map(l => l.t).join(' '));
+  const voices = names.map(n => ({ speaker: n, voice: lines.find(l => l.s === n).v }));
+  const key = crypto.createHash('sha256').update('gem-dialogue|' + JSON.stringify(voices) + '|' + text).digest('hex');
+  const hit = await pool.query('SELECT mime, data FROM tts_cache WHERE key=$1', [key]);
+  if (hit.rows[0]) { res.setHeader('Content-Type', hit.rows[0].mime); res.setHeader('Cache-Control', 'private, max-age=31536000'); return res.end(hit.rows[0].data); }
+  if (!limit('gtts:' + req.uid, 300, 3600e3)) return res.status(429).json({ code: 'rate_limited' });
+  let out;
+  try { out = await geminiTTS(text, voices); console.log('Voz Gemini ' + out.model + ' ' + lang + ' ' + out.data.length + ' bytes'); }
+  catch (e) { console.error('Voz Gemini falló: ' + e.message); return res.status(502).json({ code: 'unavailable' }); }
+  pool.query('INSERT INTO tts_cache (key, mime, data) VALUES ($1,$2,$3) ON CONFLICT (key) DO NOTHING', [key, out.mime, out.data]).catch(() => {});
+  res.setHeader('Content-Type', out.mime); res.setHeader('Cache-Control', 'private, max-age=31536000'); res.end(out.data);
+});
 
 migrate().then(() => app.listen(PORT, () => {
   console.log('Mnema escuchando en ' + PORT);
