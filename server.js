@@ -418,6 +418,8 @@ app.put('/api/qbank/:subj/:topic', auth, async (req, res) => {
   if (!QB_RE.test(req.params.subj) || !QB_RE.test(req.params.topic)) return res.status(400).json({ error: 'bad_id' });
   const body = req.body; if (!body || typeof body !== 'object' || !Array.isArray(body.qs)) return res.status(400).json({ error: 'bad_body' });
   if (JSON.stringify(body).length > 4_000_000) return res.status(413).json({ error: 'too_large' });
+  const old = await pool.query("SELECT (body->>'byClaude') = 'true' AS bc FROM qbank WHERE user_id=$1 AND subj=$2 AND topic=$3", [req.uid, req.params.subj, req.params.topic]);
+  if (old.rows[0] && old.rows[0].bc && !body.byClaude) return res.status(409).json({ error: 'locked' });
   await pool.query('INSERT INTO qbank (user_id, subj, topic, body, n, updated_at) VALUES ($1,$2,$3,$4,$5,now()) ON CONFLICT (user_id, subj, topic) DO UPDATE SET body=EXCLUDED.body, n=EXCLUDED.n, updated_at=now()', [req.uid, req.params.subj, req.params.topic, body, body.qs.length]);
   res.json({ ok: true });
 });

@@ -2313,7 +2313,8 @@ function qbNext(){
   for(const lim of [60,QB_TARGET])for(const s of subs)for(const t of s.topics){const k=qbK(s.id,t.id);if(QB.full[k]||(QB.counts[k]||0)>=lim||!qbHasText(s,t))continue;return {s,t}}
   return null;
 }
-function qbKick(ms){clearTimeout(QB.kickT);QB.kickT=setTimeout(qbPump,ms==null?1500:ms)}
+const QB_AUTO=false; /* el banco lo escribe Claude: la app no gasta la IA gratuita en llenarlo */
+function qbKick(ms){if(!QB_AUTO&&!(location.protocol==='file:'&&window.__qbFast))return;clearTimeout(QB.kickT);QB.kickT=setTimeout(qbPump,ms==null?1500:ms)}
 async function qbPump(){
   if(QB.busy||!qbOK()||!QB.loaded)return;QB.busy=true;
   try{for(;;){
@@ -2357,7 +2358,7 @@ function qbStatusHtml(s){
   const ts=scopeTopics(s)||s.topics;const n=ts.reduce((a,t)=>a+qbN(s,t),0);const all=s.topics.reduce((a,t)=>a+qbN(s,t),0);
   const busy=QB.cur&&QB.cur.startsWith(s.id+'|');const bt=busy&&s.topics.find(t=>qbK(s.id,t.id)===QB.cur);
   const fresh=ts.reduce((a,t)=>{const b=QB.cache.get(qbK(s.id,t.id));return a+(b?b.qs.filter(q=>!q.u).length:0)},0);
-  return '<span class="chip'+(n?' good':'')+'">Banco: '+n.toLocaleString('es-ES')+' preguntas'+(ts!==s.topics&&all!==n?' de estos temas':'')+'</span> '+(busy?'<span class="faint">Creando más preguntas de «'+esc(bt?bt.title:'')+'»…</span>':Date.now()<QB.pause?'<span class="faint">Pausa: se ha llegado al límite de la IA; sigue en un rato.</span>':n?'<span class="faint">Cada test sale de aquí, con las que aún no has visto primero.</span>':'<span class="faint">Se está preparando: mientras tanto, los tests se crean al momento.</span>');
+  return '<span class="chip'+(n?' good':'')+'">Banco: '+n.toLocaleString('es-ES')+' preguntas'+(ts!==s.topics&&all!==n?' de estos temas':'')+'</span> '+(busy?'<span class="faint">Creando más preguntas de «'+esc(bt?bt.title:'')+'»…</span>':Date.now()<QB.pause?'<span class="faint">Pausa: se ha llegado al límite de la IA; sigue en un rato.</span>':n?'<span class="faint">Cada test sale de aquí, con las que aún no has visto primero.</span>':'<span class="faint">Estos temas aún no tienen banco: el test se crea al momento.</span>');
 }
 async function qbPick(s,ts,types,c,N,opts){
   if(!qbOK())return null;const tops=(ts&&ts.length?ts:s.topics).filter(t=>qbN(s,t)>0);if(!tops.length)return null;
