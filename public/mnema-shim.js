@@ -220,6 +220,8 @@
     stats: () => api('GET', '/api/admin/stats'),
     users: (query, filter) => api('GET', '/api/admin/users?' + q({ q: query, filter })),
     user: (id) => api('GET', '/api/admin/users/' + encodeURIComponent(id)),
+    userSubjects: (id) => api('GET', '/api/admin/users/' + encodeURIComponent(id) + '/subjects'),
+    share: (from, sid, to) => api('POST', '/api/admin/share', { from, sid, to }),
     createUser: (data) => api('POST', '/api/admin/users', data),
     editUser: (id, data) => api('PUT', '/api/admin/users/' + encodeURIComponent(id), data),
     setRole: (id, role) => api('PUT', '/api/admin/users/' + encodeURIComponent(id) + '/role', { role }),
@@ -235,6 +237,7 @@
     features: () => api('GET', '/api/admin/features'),
     setFeature: (key, mode, users) => api('PUT', '/api/admin/features/' + encodeURIComponent(key), { mode, users })
   });
+  window.mnemaShares = Object.freeze({ sync: (since) => api('POST', '/api/shares/sync', { since }) });
   window.mnemaQB = Object.freeze({
     counts: () => api('GET', '/api/qbank'),
     get: (subj, topic) => api('GET', '/api/qbank/' + encodeURIComponent(subj) + '/' + encodeURIComponent(topic)),

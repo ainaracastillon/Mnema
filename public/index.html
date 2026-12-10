@@ -879,7 +879,7 @@ body.docopen{overflow:hidden}
 <div id="modal" class="modal" hidden><div class="box" id="modalBox" role="dialog" aria-modal="true"></div></div>
 <div id="toast" class="toast" role="status" hidden></div>
 
-<script src="/mnema-shim.js?v=0d09bdc2a4"></script>
+<script src="/mnema-shim.js?v=0a899fd129"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
@@ -1293,7 +1293,7 @@ function pageHead(s){const f=PAGE[V.tab];if(!f)return '';const [t,sub,eb]=f(s||{
   else if(V.tab==='idiomas'&&V.lang&&V.lang.code){const sc=lSecs().find(x=>x.s===(V.lang.sec||'home'));const inSec=sc&&sc.s!=='home';
     path='<nav class="crumb2" aria-label="Ruta"><button type="button" data-act="lRoot">Idiomas</button>'+sl+((inSec||V.lang.A)?'<button type="button" data-act="lSecGo" data-s="home">'+esc(LANGS[V.lang.code].name)+'</button>':'<b>'+esc(LANGS[V.lang.code].name)+'</b>')+(inSec?sl+(V.lang.A?'<button type="button" data-act="lSecGo" data-s="'+esc(sc.s)+'">'+esc(sc.t)+'</button>':'<b>'+esc(sc.t)+'</b>'):'')+(V.lang.A?sl+'<b>'+esc(V.lang.view==='result'?'Corrección':'Ejercicio')+'</b>':'')+'</nav>'}
   const crumb='<div class="navrow">'+(path||'<span></span>')+closeB+'</div>';
-  const acts=detail&&!s.example?'<div class="row"><button class="btn ghost small" type="button" data-act="editSubject" data-sid="'+esc(s.id)+'">Editar asignatura</button><button class="btn ghost small" type="button" data-act="share" data-sid="'+esc(s.id)+'">'+(s.shareCode?'Grupo '+esc(s.shareCode):'Compartir')+'</button></div>':'';
+  const acts=detail&&!s.example?'<div class="row"><button class="btn ghost small" type="button" data-act="editSubject" data-sid="'+esc(s.id)+'">Editar asignatura</button><button class="btn ghost small" type="button" data-act="share" data-sid="'+esc(s.id)+'">'+(s.shareCode?'Grupo '+esc(s.shareCode):'Compartir')+'</button>'+(V.me&&V.me.isSuperadmin?'<button class="btn ghost small" type="button" data-act="shareToUser" data-sid="'+esc(s.id)+'">Enviar a otra cuenta</button>':'')+'</div>'+(s.origin?'<p class="faint" style="margin:6px 0 0;font-size:13px">Compartida por '+esc(s.origin.owner||'otra cuenta')+'. Cuando se añada contenido nuevo a la original, te llegará aquí sin cambiar nada de lo tuyo.</p>':''):'';
   return crumb+'<header class="phead"'+(detail?' style="--c:'+subjColor(s)+'"':'')+'><div class="'+(detail?'phead-subj':'')+'">'+(detail?'<span class="sicon big" aria-hidden="true">'+esc(subjInitials(s.name))+'</span>':'')+'<div>'+(eb?'<span class="eyebrow">'+esc(eb)+'</span>':'')+'<h1>'+esc(t)+'</h1><p>'+esc(sub)+'</p></div></div>'+acts+'</header>'}
 /* ---------- navegación: volver atrás ---------- */
 const IN_FRAME=(()=>{try{return window.top!==window}catch(e){return true}})();
@@ -3095,6 +3095,74 @@ function reasonModal(title,text,cta,onSend){
     b.onclick=async e=>{const a=e.target.closest('[data-mact]');if(!a)return;if(a.dataset.mact==='cancel')return closeModal();const r=$('#mReason').value.trim();if(!r){toast('Escribe el motivo.');return}a.disabled=true;try{await onSend(r);closeModal()}catch(err){a.disabled=false;toast(err.message||'No se pudo completar.')}}});
 }
 
+
+/* ---------- asignaturas compartidas por la superadministradora: añadir el contenido nuevo del original ---------- */
+let shareSyncing=false;
+async function shareSync(){
+  if(shareSyncing||!window.mnemaShares||(Store.mode!=='db'&&!(location.protocol==='file:'&&window.__qbForce)))return;const mine=Object.values(S.subjects).filter(s=>s.origin);if(!mine.length)return;
+  shareSyncing=true;
+  try{
+    const since={};mine.forEach(s=>since[s.id]=s.origin.syncedAt||0);
+    const list=await window.mnemaShares.sync(since);
+    for(const x of (list||[])){
+      const s=S.subjects[x.dstSid];if(!s||!s.origin)continue;
+      const seen=s.originSeen=s.originSeen||{};let added=0;
+      const addArr=(key,arr,idf,prep)=>{const have=new Set((s[key]||[]).map(idf));const sn=new Set(seen[key]||[]);
+        (arr||[]).forEach(it=>{const k=idf(it);if(!k||have.has(k)||sn.has(k))return;s[key]=(s[key]||[]).concat([prep?prep(it):it]);sn.add(k);have.add(k);added++});seen[key]=[...sn]};
+      if(x.subject){
+        const src=x.subject;
+        addArr('blocks',src.blocks,b=>b&&b.id);
+        addArr('topics',src.topics,t=>t&&t.id);
+        addArr('cards',src.cards,c=>c&&c.id);
+        addArr('examNotes',src.examNotes,n=>typeof n==='string'?n:JSON.stringify(n&&(n.text||n.t||n)));
+        // temas que ya tenías: solo se rellena lo que esté vacío (resumen, mapa, tabla...), nunca se cambia lo tuyo
+        const fs=new Set(seen.fields||[]);
+        (src.topics||[]).forEach(st=>{const t=(s.topics||[]).find(x=>x.id===st.id);if(!t)return;
+          ['summary','notes','mindmap','table','podcast','keyTerms'].forEach(f=>{const v=st[f];const empty=x=>x==null||x===''||(Array.isArray(x)&&!x.length);const k=st.id+':'+f;
+            if(!empty(v)&&empty(t[f])&&!fs.has(k)){t[f]=JSON.parse(JSON.stringify(v));fs.add(k);added++}})});
+        seen.fields=[...fs];
+      }
+      const sm=new Set(seen.materials||[]);
+      for(const m of (x.materials||[])){const sid=m.srcId||m.id;if(sm.has(sid)||S.materials[m.id])continue;const mb=Object.assign({},m);delete mb.srcId;mb.subjectId=s.id;S.materials[mb.id]=mb;Store.save('m',mb);sm.add(sid);added++}
+      seen.materials=[...sm];
+      for(const q of (x.qb||[])){
+        if(!window.mnemaQB)break;const t={id:q.topic};const b=await qbGet(s,t);const have=new Set(b.qs.map(z=>z.qbid));const sn=new Set(b.originSeen||[]);let n=0;
+        q.qs.forEach(z=>{if(!z.qbid||have.has(z.qbid)||sn.has(z.qbid))return;b.qs.push(z);sn.add(z.qbid);n++});
+        if(n){b.originSeen=[...sn];await qbSave(s,t,b,true);added+=n}
+      }
+      s.origin.syncedAt=x.now||Date.now();saveSubject(s);
+      if(added)toast('«'+s.name+'»: '+added+' novedad'+(added===1?'':'es')+' de '+(s.origin.owner||'la asignatura original')+'.');
+    }
+    if(list&&list.length)render();
+  }catch(e){}finally{shareSyncing=false}
+}
+setInterval(()=>{if(!document.hidden)shareSync()},15*60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(shareSync,2000)});
+
+/* superadministradora: enviar una asignatura a otra cuenta */
+async function shareSubjectModal(opts){
+  // opts: {to:user} (desde el panel) o {from:me, sid} (desde la asignatura)
+  const me=V.me;let users=null,fromUser=opts.from||me,subs=null;
+  const draw=()=>{
+    const toSel=opts.to?'<p class="muted" style="margin:0">Para <b>'+esc(opts.to.displayName||opts.to.username)+'</b> (@'+esc(opts.to.username)+')</p>':
+      '<label class="lbl" for="shTo">Cuenta que la recibe<select id="shTo">'+(users?users.filter(u=>u.id!==me.id).map(u=>'<option value="'+esc(u.id)+'">'+esc((u.displayName||u.username)+' · @'+u.username)+'</option>').join(''):'<option>Cargando…</option>')+'</select></label>';
+    const fromSel=opts.sid?'':'<label class="lbl" for="shFrom">De la cuenta<select id="shFrom">'+(users?[me].concat(users.filter(u=>u.id!==me.id&&(!opts.to||u.id!==opts.to.id))).map(u=>'<option value="'+esc(u.id)+'"'+(u.id===fromUser.id?' selected':'')+'>'+esc(u.id===me.id?'Mi cuenta':(u.displayName||u.username)+' · @'+u.username)+'</option>').join(''):'<option>Mi cuenta</option>')+'</select></label>'+
+      '<label class="lbl" for="shSid">Asignatura<select id="shSid">'+(subs?subs.map(x=>'<option value="'+esc(x.sid)+'">'+esc(x.name)+(x.passed?' (superada)':'')+'</option>').join(''):'<option>Cargando…</option>')+'</select></label>';
+    return '<h3>'+(opts.sid?'Enviar «'+esc(S.subjects[opts.sid].name)+'» a otra cuenta':'Añadir asignatura')+'</h3>'+toSel+fromSel+
+      '<p class="faint" style="margin:0;font-size:13.5px">Recibe una copia con el temario, los archivos, las tarjetas y el banco de preguntas, sin tus notas ni tus tests. Es independiente: lo que haga no te afecta. Cuando añadas contenido nuevo a la original, se le irá añadiendo sin cambiar nada de lo suyo.</p>'+
+      '<div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok">Enviar</button></div>';
+  };
+  const handler=b=>{b.onclick=async e=>{const a=e.target.closest('[data-mact]');if(!a||a.disabled)return;if(a.dataset.mact==='cancel')return closeModal();
+      const to=opts.to?opts.to.id:($('#shTo')||{}).value;const from=opts.sid?me.id:($('#shFrom')||{}).value;const sid=opts.sid||($('#shSid')||{}).value;
+      if(!to||!sid||!from){toast('Elige la cuenta y la asignatura.');return}
+      a.disabled=true;try{const r=await ADM().share(from,sid,to);closeModal();try{admReset()}catch(_){}toast('Asignatura enviada'+(r&&r.questions?' con '+r.questions+' preguntas del banco':'')+'.');render()}catch(err){a.disabled=false;toast(err.message||'No se pudo enviar.')}};
+    b.onchange=async e=>{if(e.target.id==='shFrom'){fromUser=(users||[]).concat([me]).find(u=>u.id===e.target.value)||me;subs=null;reopen();subs=await ADM().userSubjects(fromUser.id).catch(()=>[]);reopen()}}};
+  const reopen=()=>openModal(draw(),handler);
+  reopen();
+  try{users=await ADM().users('','all')}catch(e){users=[]}
+  if(!opts.sid){subs=await ADM().userSubjects(fromUser.id).catch(()=>[])}
+  reopen();
+}
 /* superadministradora: crear o editar una cuenta */
 function admUserForm(u){
   const ed=!!u;const f=(id,l,type,val,extra)=>'<label class="lbl" for="'+id+'">'+l+'<input id="'+id+'" type="'+type+'" value="'+esc(val||'')+'" '+(extra||'')+'></label>';
@@ -3123,7 +3191,7 @@ async function admUserModal(id){
   const done=(msg)=>{admReset();closeModal();toast(msg);render()};
   const acts=!can?'':'<div class="row">'+
     (me.isSuperadmin?(u.role==='admin'?'<button class="btn small ghost" type="button" data-mact="role" data-v="user">Quitar administración</button>':'<button class="btn small ghost" type="button" data-mact="role" data-v="admin"'+(u.suspendedAt?' disabled':'')+'>Hacer administrador</button>'):'')+
-    (me.isSuperadmin?'<button class="btn small" type="button" data-mact="edit">Editar datos</button>':'')+
+    (me.isSuperadmin?'<button class="btn small" type="button" data-mact="edit">Editar datos</button><button class="btn small" type="button" data-mact="addsub">Añadir asignatura</button>':'')+
     '<button class="btn small ghost" type="button" data-mact="logout">Cerrar sus sesiones</button>'+
     (u.suspendedAt?'<button class="btn small" type="button" data-mact="unsuspend">Reactivar cuenta</button>':'<button class="btn small ghost" type="button" data-mact="suspend">Suspender cuenta</button>')+
     (u.deleteSuggestedAt?'<button class="btn small ghost" type="button" data-mact="unsuggest">'+(me.isSuperadmin?'Descartar sugerencia':'Retirar sugerencia')+'</button>':(me.isSuperadmin?'':'<button class="btn small danger" type="button" data-mact="suggest">Sugerir eliminación</button>'))+
@@ -3141,6 +3209,7 @@ async function admUserModal(id){
         if(k==='cancel')return closeModal();
         if(k==='role'){a.disabled=true;await ADM().setRole(u.id,a.dataset.v);return done(a.dataset.v==='admin'?'Ahora es administrador.':'Ya no es administrador.')}
         if(k==='edit')return admUserForm(u);
+        if(k==='addsub')return shareSubjectModal({to:u});
         if(k==='logout'){a.disabled=true;await ADM().logoutUser(u.id);return done('Sesiones cerradas.')}
         if(k==='unsuspend'){a.disabled=true;await ADM().suspend(u.id,false);return done('Cuenta reactivada.')}
         if(k==='unsuggest'){a.disabled=true;await ADM().unsuggestDelete(u.id);return done('Sugerencia retirada.')}
@@ -3163,6 +3232,7 @@ Object.assign(ACT,{
   admTab:b=>{V.adm.tab=b.dataset.v;if(b.dataset.v==='resumen')delete V.adm.cache.stats;render()},
   admUser:b=>admUserModal(b.dataset.id),
   admNewUser:()=>admUserForm(null),
+  shareToUser:b=>shareSubjectModal({from:V.me,sid:b.dataset.sid}),
   admAdmins:()=>{V.adm.tab='usuarios';V.adm.filter='admins';V.adm.q='';render()},
   admMsg:b=>{V.adm.msg=b.dataset.v;render()},
   admResolve:async b=>{try{await ADM().resolve(+b.dataset.id,b.dataset.v==='1');admReset();toast(b.dataset.v==='1'?'Marcado como atendido.':'Mensaje reabierto.');render()}catch(e){toast(e.message||'Error')}},
@@ -4759,8 +4829,8 @@ if(RESTORE&&Array.isArray(RESTORE.nav))V.navStack=RESTORE.nav;
 render();
 const meReady=window.mnemaAccount?window.mnemaAccount.get().then(u=>{V.me=u||null}).catch(()=>{}):Promise.resolve();
 const featReady=window.mnemaFeatures?window.mnemaFeatures.get().then(f=>{V.feat=f||{}}).catch(()=>{V.feat={}}):Promise.resolve();
-Promise.all([Store.init(),meReady,featReady]).then(()=>{if(S.meta.theme)applyTheme(S.meta.theme,true);applyRestore(RESTORE);applyRestoreLate(RESTORE);render();V._noNav=false;restoreScroll(RESTORE)}).catch(()=>{V._noNav=false});
-if(location.protocol==='file:')window.__mn={S,V,QB,render,qbLoadCounts,qbPump};
+Promise.all([Store.init(),meReady,featReady]).then(()=>{setTimeout(()=>{try{shareSync()}catch(e){}},4000);if(S.meta.theme)applyTheme(S.meta.theme,true);applyRestore(RESTORE);applyRestoreLate(RESTORE);render();V._noNav=false;restoreScroll(RESTORE)}).catch(()=>{V._noNav=false});
+if(location.protocol==='file:')window.__mn={S,V,QB,render,qbLoadCounts,qbPump,shareSync};
 })();
 </script>
 

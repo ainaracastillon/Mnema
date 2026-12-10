@@ -42,6 +42,7 @@ async function migrate() {
   const sql = [
     `CREATE TABLE IF NOT EXISTS users (id text PRIMARY KEY, username text UNIQUE NOT NULL, pass text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`,
     `CREATE TABLE IF NOT EXISTS docs (user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, doc_id text NOT NULL, body jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, doc_id))`,
+    `CREATE TABLE IF NOT EXISTS shares (dst_user text NOT NULL REFERENCES users(id) ON DELETE CASCADE, dst_sid text NOT NULL, src_user text NOT NULL REFERENCES users(id) ON DELETE CASCADE, src_sid text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (dst_user, dst_sid))`,
     `CREATE TABLE IF NOT EXISTS qbank (user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, subj text NOT NULL, topic text NOT NULL, body jsonb NOT NULL, n int NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, subj, topic))`,
     `CREATE TABLE IF NOT EXISTS shared (code text PRIMARY KEY, owner text NOT NULL REFERENCES users(id) ON DELETE CASCADE, body jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`,
     `CREATE TABLE IF NOT EXISTS scores (code text NOT NULL REFERENCES shared(code) ON DELETE CASCADE, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, body jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (code, user_id))`,
@@ -455,6 +456,76 @@ app.delete('/api/qbank/:subj', auth, async (req, res) => {
 });
 app.delete('/api/qbank/:subj/:topic', auth, async (req, res) => {
   await pool.query('DELETE FROM qbank WHERE user_id=$1 AND subj=$2 AND topic=$3', [req.uid, req.params.subj, req.params.topic]); res.json({ ok: true });
+});
+
+
+/* asignaturas compartidas entre cuentas: copia independiente + contenido nuevo del original que se va añadiendo */
+const SID_RE = /^[A-Za-z0-9_\-]{1,60}$/;
+const shareMid = (srcMid, srcSid, dstSid) => dstSid === srcSid ? srcMid : (srcMid + '-' + dstSid.slice(0, 6));
+const todayISO = () => new Date().toISOString().slice(0, 10);
+function shareSubject(src) {
+  const b = JSON.parse(JSON.stringify(src || {}));
+  ['tests', 'answers', 'passed', 'testDraft', 'shareCode', 'sharedAt', 'joined', '_testsClean', 'materialsChanged', 'scores', 'origin', 'originSeen', 'updatedAt'].forEach(k => delete b[k]);
+  b.cards = (b.cards || []).map(c => Object.assign({}, c, { ease: 2.5, interval: 0, reps: 0, lapses: 0, due: todayISO() }));
+  return b;
+}
+const noteKey = n => typeof n === 'string' ? n : JSON.stringify(n && (n.text || n.t || n));
+app.get('/api/admin/users/:id/subjects', auth, async (req, res) => {
+  requireSuper(req);
+  const r = await pool.query("SELECT doc_id, body->>'name' AS name, body->'origin' AS origin, body->'passed' AS passed FROM docs WHERE user_id=$1 AND doc_id LIKE 's\\_%' ORDER BY body->>'name'", [req.params.id]);
+  res.json(r.rows.map(x => ({ sid: x.doc_id.slice(2), name: x.name || '(sin nombre)', origin: x.origin || null, passed: !!x.passed })));
+});
+app.post('/api/admin/share', auth, async (req, res) => {
+  const admin = requireSuper(req);
+  const from = String(req.body.from || ''), to = String(req.body.to || ''), sid = String(req.body.sid || '');
+  if (!SID_RE.test(sid)) throw new HttpError(400, 'Asignatura no válida.');
+  if (from === to) throw new HttpError(400, 'Elige otra cuenta de destino.');
+  const [src, dst] = [await loadUser(from), await loadUser(to)];
+  if (!src || !dst) throw new HttpError(404, 'Esa cuenta ya no existe.');
+  const sd = await pool.query('SELECT body FROM docs WHERE user_id=$1 AND doc_id=$2', [from, 's_' + sid]);
+  if (!sd.rows[0]) throw new HttpError(404, 'Esa asignatura ya no existe.');
+  const dup = await pool.query('SELECT dst_sid FROM shares WHERE dst_user=$1 AND src_user=$2 AND src_sid=$3', [to, from, sid]);
+  if (dup.rows[0]) throw new HttpError(409, 'Esa cuenta ya tiene esta asignatura compartida.');
+  const has = await pool.query('SELECT 1 FROM docs WHERE user_id=$1 AND doc_id=$2', [to, 's_' + sid]);
+  const dstSid = has.rows[0] ? crypto.randomBytes(8).toString('base64url').replace(/[^A-Za-z0-9]/g, '').slice(0, 11) : sid;
+  const body = shareSubject(sd.rows[0].body); body.id = dstSid; body.folderId = null; body.createdAt = Date.now(); body.updatedAt = Date.now();
+  const mats = await pool.query("SELECT doc_id, body FROM docs WHERE user_id=$1 AND doc_id LIKE 'm\\_%' AND body->>'subjectId'=$2", [from, sid]);
+  const qb = await pool.query('SELECT topic, body FROM qbank WHERE user_id=$1 AND subj=$2', [from, sid]);
+  body.origin = { user: from, sid, owner: src.display_name || src.username, at: Date.now(), syncedAt: Date.now() };
+  body.originSeen = { blocks: (body.blocks || []).map(x => x.id), topics: (body.topics || []).map(x => x.id), cards: (body.cards || []).map(x => x.id), examNotes: (body.examNotes || []).map(noteKey), materials: mats.rows.map(m => m.doc_id.slice(2)), fields: [] };
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('INSERT INTO docs (user_id, doc_id, body, updated_at) VALUES ($1,$2,$3,now())', [to, 's_' + dstSid, body]);
+    for (const m of mats.rows) { const mid = shareMid(m.doc_id.slice(2), sid, dstSid); const mb = Object.assign({}, m.body, { id: mid, subjectId: dstSid });
+      await client.query('INSERT INTO docs (user_id, doc_id, body, updated_at) VALUES ($1,$2,$3,now()) ON CONFLICT (user_id, doc_id) DO NOTHING', [to, 'm_' + mid, mb]); }
+    for (const q of qb.rows) { const qs = (q.body.qs || []).map(x => Object.assign({}, x, { u: 0, w: 0 }));
+      const qbody = Object.assign({}, q.body, { qs, originSeen: qs.map(x => x.qbid) });
+      await client.query('INSERT INTO qbank (user_id, subj, topic, body, n, updated_at) VALUES ($1,$2,$3,$4,$5,now()) ON CONFLICT (user_id, subj, topic) DO NOTHING', [to, dstSid, q.topic, qbody, qs.length]); }
+    await client.query('INSERT INTO shares (dst_user, dst_sid, src_user, src_sid) VALUES ($1,$2,$3,$4)', [to, dstSid, from, sid]);
+    await client.query('COMMIT');
+  } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+  await logAdmin(admin, 'Compartir asignatura', dst, '«' + (body.name || '') + '» desde @' + src.username);
+  res.json({ ok: true, sid: dstSid, materials: mats.rows.length, questions: qb.rows.reduce((a, q) => a + (q.body.qs || []).length, 0) });
+});
+/* para la cuenta que recibe: contenido actual del original (solo lo cambiado desde la última vez) */
+app.post('/api/shares/sync', auth, async (req, res) => {
+  const since = (req.body && typeof req.body.since === 'object' && req.body.since) || {};
+  const r = await pool.query('SELECT dst_sid, src_user, src_sid FROM shares WHERE dst_user=$1', [req.uid]);
+  const out = []; const now = Date.now();
+  for (const sh of r.rows) {
+    const t = new Date(Number(since[sh.dst_sid]) || 0);
+    const sd = await pool.query('SELECT body, updated_at FROM docs WHERE user_id=$1 AND doc_id=$2', [sh.src_user, 's_' + sh.src_sid]);
+    if (!sd.rows[0]) continue;
+    const mats = await pool.query("SELECT doc_id, body FROM docs WHERE user_id=$1 AND doc_id LIKE 'm\\_%' AND body->>'subjectId'=$2 AND updated_at > $3", [sh.src_user, sh.src_sid, t]);
+    const qb = await pool.query('SELECT topic, body FROM qbank WHERE user_id=$1 AND subj=$2 AND updated_at > $3', [sh.src_user, sh.src_sid, t]);
+    const changed = sd.rows[0].updated_at > t;
+    if (!changed && !mats.rows.length && !qb.rows.length) { out.push({ dstSid: sh.dst_sid, now }); continue; }
+    out.push({ dstSid: sh.dst_sid, now, subject: changed ? shareSubject(sd.rows[0].body) : null,
+      materials: mats.rows.map(m => Object.assign({}, m.body, { id: shareMid(m.doc_id.slice(2), sh.src_sid, sh.dst_sid), srcId: m.doc_id.slice(2), subjectId: sh.dst_sid })),
+      qb: qb.rows.map(q => ({ topic: q.topic, qs: (q.body.qs || []).map(x => Object.assign({}, x, { u: 0, w: 0 })) })) });
+  }
+  res.json(out);
 });
 
 /* grupos compartidos */
