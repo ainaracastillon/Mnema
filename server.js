@@ -740,6 +740,8 @@ async function geminiTTS(prompt, voices) {
       const mime = part.inlineData.mimeType || '';
       const rate = +((mime.match(/rate=(\d+)/) || [])[1] || 24000);
       const raw = Buffer.from(part.inlineData.data, 'base64');
+      const secs = raw.length / (rate * 2); const words = (prompt.match(/\S+/g) || []).length; const want = words / 3.2;
+      if (want > 6 && secs < want * 0.55) { last = model + ' audio incompleto (' + secs.toFixed(1) + ' s para ' + words + ' palabras)'; console.error('Voz Gemini ' + kind + ' ' + last); continue; }
       GEM_TTS_OK[kind] = model;
       return { model, mime: 'audio/wav', data: /wav/.test(mime) ? raw : pcmToWav(raw, rate) };
     } catch (e) { last = model + ' ' + e.message; }

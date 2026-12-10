@@ -3888,7 +3888,9 @@ function lGemUrls(A,key,ei){
   const lines=[{text:e.context||'',gender:'n',sp:'__n'}].concat(e.script.map(t=>({text:String(t.text||''),gender:t.gender==='m'?'m':'f',sp:String(t.speaker||'')}))).filter(l=>l.text.trim());
   const GF=['Kore','Aoede','Leda'],GM=['Puck','Charon','Orus'];const vo={},uf={f:0,m:0};
   const sl=lines.map(l=>{if(vo[l.sp]==null)vo[l.sp]=l.gender==='n'?'Zephyr':l.gender==='m'?GM[uf.m++%3]:GF[uf.f++%3];return {speaker:l.sp==='__n'?'N':(l.sp||'A'),voice:vo[l.sp],text:l.text}});
-  const segs=[];let cur=null;sl.forEach(l=>{const set=cur?new Set(cur.map(x=>x.speaker)):null;if(!cur||(!set.has(l.speaker)&&set.size>=2)||l.speaker==='N'||(cur[0]&&cur[0].speaker==='N')||cur.length>=5){cur=[];segs.push(cur)}cur.push(l)});
+  /* trozos cortos (≈400 caracteres): con textos largos Gemini se salta partes */
+  const pieces=[];sl.forEach(l=>{const ss=String(l.text).match(/[^.!?…]+[.!?…]+["»”)]*\s*|[^.!?…]+$/g)||[l.text];let buf='';ss.forEach(x=>{if((buf+x).length>400&&buf){pieces.push(Object.assign({},l,{text:buf.trim()}));buf=''}buf+=x});if(buf.trim())pieces.push(Object.assign({},l,{text:buf.trim()}))});
+  const segs=[];let cur=null,len=0;pieces.forEach(l=>{const set=cur?new Set(cur.map(x=>x.speaker)):null;if(!cur||(!set.has(l.speaker)&&set.size>=2)||l.speaker==='N'||(cur[0]&&cur[0].speaker==='N')||len+l.text.length>450){cur=[];len=0;segs.push(cur)}cur.push(l);len+=l.text.length});
   const urls=segs.map(sg=>window.mnemaTTS.dialogue(LANGS[A.code].tl,sg,A.level));urls.forEach(u=>u.catch(()=>{}));
   lGemCache.set(id,urls);return urls;
 }
