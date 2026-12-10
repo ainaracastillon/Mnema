@@ -1307,6 +1307,7 @@ function placeKey(){
   return parts.join('|');
 }
 function navTrack(){
+  if(!V._noNav)persistPlace();
   if(V._noNav){navLast=placeKey();navLastPlace=placeSnapshot();return}
   const k=placeKey();
   if(navLast!==null&&k!==navLast){V.scrollMem[navLast]=window.scrollY||0;lastPlaceSave()}
@@ -2407,7 +2408,7 @@ async function finishTest(){
   T.qs.forEach((q,i)=>s.answers.push({topicId:findTopicId(s,q.tema),ok:(T.ans[i].score||0)>=0.6,at:Date.now(),concept:q.concepto||q.pregunta.slice(0,40)}));
   if(s.answers.length>400)s.answers=s.answers.slice(-400);
   const slim=q=>({tipo:q.tipo,tema:q.tema,pregunta:q.pregunta,opciones:q.opciones,correcta:q.correcta,explicacion:q.explicacion,fuente:q.fuente,concepto:q.concepto});
-  s.tests=(s.tests||[]).concat([{id:rid(),label:T.label,date:today(),score,nota:T.mode!=='practica'?gradeOf(s,T).nota:null,sim:T.mode!=='practica',n:T.qs.length,qs:T.qs.map(slim),ans:T.ans.map(a=>({given:a.given==null?null:a.given,text:a.text||'',score:a.score||0,verdict:a.verdict||'',feedback:a.feedback||''}))}]).slice(-30);
+  T.savedId=rid();s.tests=(s.tests||[]).concat([{id:T.savedId,label:T.label,date:today(),score,nota:T.mode!=='practica'?gradeOf(s,T).nota:null,sim:T.mode!=='practica',n:T.qs.length,qs:T.qs.map(slim),ans:T.ans.map(a=>({given:a.given==null?null:a.given,text:a.text||'',score:a.score||0,verdict:a.verdict||'',feedback:a.feedback||''}))}]).slice(-30);
   if(s.testDraft)delete s.testDraft;
   saveSubject(s);markActive(T.qs.length);pushScore(s,{test:score});render();
 }
@@ -2685,7 +2686,7 @@ const ACT={
   resumeDraft:()=>{const s=cur();const d=s.testDraft;if(!d)return;delete s.testDraft;saveSubject(s);
     V.testCfg.mode=d.mode;launchTest(d.qs,d.label,{ans:d.ans,i:d.i,left:d.left})},
   dropDraft:()=>{const s=cur();openModal('<h3>¿Descartar el borrador?</h3><p class="muted" style="margin:0">Se perderán las respuestas que llevabas.</p><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn danger" type="button" data-mact="ok">Descartar</button></div>',bx=>{bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;closeModal();if(a.dataset.mact==='ok'){delete s.testDraft;saveSubject(s);render()}}})},
-  reviewTest:b=>{const s=cur();const t=(s.tests||[])[+b.dataset.i];if(!t||!t.qs)return;V.test={review:true,done:true,qs:t.qs,ans:t.ans,score:t.score,label:t.label,date:t.date,qsAll:t.qs,mode:t.sim?'simulacro':'practica',nota:t.nota};render();window.scrollTo(0,0)},
+  reviewTest:b=>{const s=cur();const t=(s.tests||[])[+b.dataset.i];if(!t||!t.qs)return;V.test={review:true,done:true,savedId:t.id,qs:t.qs,ans:t.ans,score:t.score,label:t.label,date:t.date,qsAll:t.qs,mode:t.sim?'simulacro':'practica',nota:t.nota};render();window.scrollTo(0,0)},
   histAll:()=>{V.histAll=true;render()},
   retryFailed:()=>{const s=cur();const pool=shuffle(failedPool(s));if(!pool.length){toast('No tienes preguntas falladas pendientes.');return}V.testCfg.mode='practica';launchTest(pool.slice(0,Math.max(V.testCfg.n,10)),'Preguntas falladas')},
   retryThese:()=>{const T=V.test;if(!T)return;const qs=T.qs.filter((q,i)=>((T.ans[i]||{}).score||0)<0.6);if(!qs.length)return;V.testCfg.mode='practica';launchTest(shuffle(qs),'Falladas de: '+String(T.label).replace(/^Falladas de: /,''))},
@@ -4466,7 +4467,9 @@ const RESTORE_KEY='mnema.restore';
 function placeSnapshot(){
   const s=cur();
   return {t:Date.now(),tab:V.tab,subj:s&&s.id,subjView:V.subjView,openTopic:V.openTopic,topicView:V.topicView,readMat:V.readMat,cardView:V.cardView,acctTab:V.acctTab,manSec:V.manSec,manQ:V.manQ,
-    adm:V.adm?{tab:V.adm.tab,filter:V.adm.filter,q:V.adm.q,msg:V.adm.msg}:null,scopes:V.scopes||null,testCfg:V.testCfg,tutorMode:V.tutorMode,y:window.scrollY||0};
+    adm:V.adm?{tab:V.adm.tab,filter:V.adm.filter,q:V.adm.q,msg:V.adm.msg}:null,scopes:V.scopes||null,testCfg:V.testCfg,tutorMode:V.tutorMode,subjTab:V.subjTab,y:window.scrollY||0,
+    test:V.tab==='tests'&&V.test?(V.test.done?(V.test.savedId?{review:V.test.savedId}:null):{draft:true}):null,
+    lang:V.tab==='idiomas'&&V.lang?{code:V.lang.code,sec:V.lang.sec||'home',view:V.lang.view,aid:V.lang.A&&V.lang.A.id,res:!!(V.lang.A&&V.lang.A.res),pi:V.lang.A&&V.lang.A.pi,qi:V.lang.A&&V.lang.A.qi,rv:V.lang.rv||null,pickLevel:!!V.lang.pickLevel}:null};
 }
 function placeSnapshotWithNav(){const p=placeSnapshot();p.nav=V.navStack.slice(-30);return p
 }
@@ -4478,11 +4481,28 @@ async function reloadApp(){
   try{if(window.caches){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}}catch(e){}
   location.reload();
 }
-function readRestore(){let r=null;try{r=JSON.parse(sessionStorage.getItem(RESTORE_KEY)||'null');sessionStorage.removeItem(RESTORE_KEY)}catch(e){}return r&&Date.now()-r.t<120000?r:null}
+function readRestore(){let r=null;try{r=JSON.parse(sessionStorage.getItem(RESTORE_KEY)||'null')}catch(e){}return r}
+/* la posición se guarda siempre (por pestaña): al recargar vuelves exactamente donde estabas */
+let persistT=null;function persistPlace(now){clearTimeout(persistT);const go=()=>{try{sessionStorage.setItem(RESTORE_KEY,JSON.stringify(placeSnapshotWithNav()))}catch(e){}};if(now)go();else persistT=setTimeout(go,250)}
+window.addEventListener('scroll',()=>{if(!V._noNav)persistPlace()},{passive:true});
+window.addEventListener('pagehide',()=>{persistPlace(true);try{if(V.tab==='tests'&&V.test&&!V.test.done&&!V.test.review)saveDraft();if(V.lang&&V.lang.A&&!V.lang.A.res)lSaveDraft(V.lang.A);Store.flush&&Store.flush()}catch(e){}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')persistPlace(true)});
+function applyRestoreLate(r){
+  if(!r)return;
+  try{
+    if(r.tab==='tests'&&r.test){const s=cur();
+      if(r.test.draft&&s&&s.testDraft)ACT.resumeDraft();
+      else if(r.test.review&&s){const i=(s.tests||[]).findIndex(t=>t.id===r.test.review);if(i>=0)ACT.reviewTest({dataset:{i:String(i)}})}}
+    if(r.tab==='idiomas'&&r.lang&&r.lang.code&&LANGS[r.lang.code]){const L=langDoc(r.lang.code);
+      V.lang={code:r.lang.code,view:'home',sec:r.lang.sec||'home',pickLevel:r.lang.pickLevel,rv:r.lang.rv};
+      if(r.lang.aid&&!r.lang.res&&L.draft&&L.draft.id===r.lang.aid){ACT.lResume();const A=V.lang.A;if(A){if(r.lang.pi!=null&&A.papers[r.lang.pi])A.pi=r.lang.pi;if(r.lang.qi!=null)A.qi=r.lang.qi;lTick(A)}}
+      else if(r.lang.aid&&r.lang.res){const A=(L.attempts||[]).find(x=>x.id===r.lang.aid);if(A){V.lang.A=JSON.parse(JSON.stringify(A));V.lang.view='result';V.lang.rv=r.lang.rv}}
+    }
+  }catch(e){}
+}
 function applyRestore(r){
   if(!r)return;
-  if(r.tab==='hoy')return; /* al abrir la app se empieza en la página general, sin asignatura elegida */
-  ['tab','subjView','openTopic','topicView','readMat','cardView','acctTab','manSec','manQ','tutorMode'].forEach(k=>{if(r[k]!==undefined&&r[k]!==null)V[k]=r[k]});
+  ['tab','subjView','openTopic','topicView','readMat','cardView','acctTab','manSec','manQ','tutorMode','subjTab'].forEach(k=>{if(r[k]!==undefined&&r[k]!==null)V[k]=r[k]});
   if(r.adm&&V.adm)Object.assign(V.adm,r.adm);
   if(r.scopes)V.scopes=r.scopes;
   if(r.testCfg)V.testCfg=Object.assign(V.testCfg,r.testCfg);
@@ -4503,7 +4523,7 @@ if(RESTORE&&Array.isArray(RESTORE.nav))V.navStack=RESTORE.nav;
 render();
 const meReady=window.mnemaAccount?window.mnemaAccount.get().then(u=>{V.me=u||null}).catch(()=>{}):Promise.resolve();
 const featReady=window.mnemaFeatures?window.mnemaFeatures.get().then(f=>{V.feat=f||{}}).catch(()=>{V.feat={}}):Promise.resolve();
-Promise.all([Store.init(),meReady,featReady]).then(()=>{if(S.meta.theme)applyTheme(S.meta.theme,true);applyRestore(RESTORE);render();V._noNav=false;restoreScroll(RESTORE)}).catch(()=>{V._noNav=false});
+Promise.all([Store.init(),meReady,featReady]).then(()=>{if(S.meta.theme)applyTheme(S.meta.theme,true);applyRestore(RESTORE);applyRestoreLate(RESTORE);render();V._noNav=false;restoreScroll(RESTORE)}).catch(()=>{V._noNav=false});
 })();
 </script>
 
