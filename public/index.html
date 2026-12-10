@@ -706,6 +706,7 @@ body.docopen{overflow:hidden}
 @media (max-width:640px){.subnav[aria-label="Secciones de la asignatura"]{flex-wrap:wrap;overflow:visible;margin-inline:0;padding:0}}
 .exdoctxt{margin-top:8px;padding:12px;border-radius:12px;background:var(--surface-2);font-size:14px;max-height:320px;overflow:auto;white-space:normal}
 .grwrap>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px}.grwrap>summary::-webkit-details-marker{display:none}.grsum>span:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}.grtit{font-size:16.5px}.grchev{flex:none;color:var(--muted,#667);transition:transform .2s}.grwrap[open] .grchev{transform:rotate(180deg)}.grsum small{font-size:13.5px}
+.chip.mia{background:#E9F7EF;color:#1E7A46;border-color:#BFE6CF}
 .odot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--line);margin-right:7px;vertical-align:1px}.odot.on{background:#2FB66C;box-shadow:0 0 0 3px rgba(47,182,108,.2)}.ontxt{color:#2FB66C}
 .grrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:15px}
 .grrow input{min-height:40px}
@@ -1570,7 +1571,7 @@ async function exQAdd(files){
         const sc=exQScores(q,tTxt,s);const best=sc.indexOf(Math.max(...sc));
         // si la IA no da un tema válido, o el texto del tema que da no tiene nada que ver y otro encaja claramente, se usa el que mejor encaja con el temario
         if(!(ti>=0&&ti<s.topics.length)||(sc[ti]===0&&sc[best]>=2))ti=best;const t=s.topics[ti];
-        q.dif=['facil','media','dificil'].includes(q.dif)?q.dif:'media';q.concepto=String(q.concepto||'').slice(0,120);q.explicacion=String(q.explicacion||'');q.tema=t.title;q.fuente='Examen: '+f.name;q.exq=d.id;delete q.u;delete q.w;delete q.qbid;delete q.qbt;
+        q.dif=['facil','media','dificil'].includes(q.dif)?q.dif:'media';q.concepto=String(q.concepto||'').slice(0,120);q.explicacion=String(q.explicacion||'');q.tema=t.title;q.fuente='Examen: '+f.name;q.exq=d.id;q.mia=true;delete q.u;delete q.w;delete q.qbid;delete q.qbt;
         if(!byT.has(t.id))byT.set(t.id,{t,qs:[]});byT.get(t.id).qs.push(q)});
       for(const {t,qs} of byT.values()){
         const b=await qbGet(s,t);let add=0;
@@ -2392,9 +2393,9 @@ function renderQBank(s){
   const list=b.qs.filter(q=>(!F.ty||q.tipo===F.ty)&&(!F.d||q.dif===F.d)&&(!nq||norm(q.pregunta+' '+(q.concepto||'')).includes(nq)));
   const seen=b.qs.filter(q=>q.u).length;
   const ans=q=>q.tipo==='test'?esc((q.opciones||[])[q.correcta]||''):q.tipo==='vf'?(q.correcta?'Verdadero':'Falso'):esc(q.correcta||'');
-  const item=(q,i)=>'<details class="qbi"><summary><span class="qbn num">'+(i+1)+'</span><span class="qbq">'+esc(q.pregunta)+'</span><span class="qbm">'+(QBTY[q.tipo]||'')+' · '+(QBDF[q.dif]||'Media')+(q.u?' · <span class="chip" style="font-size:11.5px">Te ha salido'+(q.w?', fallada':'')+'</span>':'')+'</span></summary><div class="qbb">'+
+  const item=(q,i)=>'<details class="qbi"><summary><span class="qbn num">'+(i+1)+'</span><span class="qbq">'+esc(q.pregunta)+'</span><span class="qbm">'+(q.mia?'<span class="chip mia" style="font-size:11.5px">Añadida por ti</span> ':'')+(QBTY[q.tipo]||'')+' · '+(QBDF[q.dif]||'Media')+(q.u?' · <span class="chip" style="font-size:11.5px">Te ha salido'+(q.w?', fallada':'')+'</span>':'')+'</span></summary><div class="qbb">'+
     (q.tipo==='test'?'<ol class="qbo" type="A">'+(q.opciones||[]).map((o,j)=>'<li'+(j===q.correcta?' class="ok"':'')+'>'+esc(o)+'</li>').join('')+'</ol>':'')+
-    '<p><b>Respuesta:</b> '+ans(q)+'</p>'+(q.explicacion?'<p class="muted">'+esc(q.explicacion)+'</p>':'')+(q.concepto?'<p class="faint" style="font-size:13px">Concepto: '+esc(q.concepto)+'</p>':'')+'</div></details>';
+    '<p><b>Respuesta:</b> '+ans(q)+'</p>'+(q.explicacion?'<p class="muted">'+esc(q.explicacion)+'</p>':'')+(q.concepto?'<p class="faint" style="font-size:13px">Concepto: '+esc(q.concepto)+'</p>':'')+(q.mia&&q.fuente?'<p class="faint" style="font-size:13px">De: '+esc(q.fuente)+'</p>':'')+'</div></details>';
   return head+'<div class="panel stack" style="gap:8px"><p class="faint" style="margin:0;font-size:13.5px">'+list.length+' de '+b.qs.length+' preguntas de «'+esc(t.title)+'» · te han salido '+seen+'</p>'+
     (list.length?list.slice(0,F.n).map(item).join(''):'<p class="muted">No hay preguntas con esos filtros.</p>')+
     (list.length>F.n?'<button class="btn soft" type="button" data-act="qbMore">Ver más ('+(list.length-F.n)+')</button>':'')+'</div>';
