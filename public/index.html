@@ -3030,7 +3030,7 @@ function subjCard(s){
   return '<article class="scard'+(active?' on':'')+'" style="--c:'+col+'">'+
     '<button class="scard-main" type="button" data-act="openSubject" data-sid="'+esc(s.id)+'" aria-label="Abrir '+esc(s.name)+'"><span class="sicon" aria-hidden="true">'+esc(subjInitials(s.name))+'</span><span class="sbody"><b>'+esc(s.name)+'</b><span class="smeta">'+s.topics.length+' tema'+(s.topics.length===1?'':'s')+' · '+s.cards.length+' tarjeta'+(s.cards.length===1?'':'s')+(due?' · <b style="color:var(--spark-ink)">'+due+' para hoy</b>':'')+'</span></span></button>'+
     '<div class="sfoot">'+(s.passed?'<span class="chip good">Superada'+(s.passed.grade!=null?' · '+String(+(+s.passed.grade).toFixed(2)).replace('.',','):'')+'</span>':exam)+(s.example?'<span class="chip spark">Ejemplo</span>':'')+(s.shareCode?'<span class="chip">Grupo '+esc(s.shareCode)+'</span>':'')+'<span class="sbar">'+mbar(m)+'<span class="num faint" style="font-size:12.5px">'+pct(m)+'%</span></span></div>'+
-    '<div class="sacts">'+(s.example?'<button class="btn small ghost" type="button" data-act="hideExample">Ocultar</button>':'<button class="btn small ghost" type="button" data-act="editSubject" data-sid="'+esc(s.id)+'">Editar</button><button class="btn small danger" type="button" data-act="delSubject" data-sid="'+esc(s.id)+'">Eliminar</button>')+'<button class="btn small" type="button" data-act="openSubject" data-sid="'+esc(s.id)+'">Abrir</button></div></article>';
+    '<div class="sacts">'+(s.example?'<button class="btn small ghost" type="button" data-act="hideExample">Ocultar</button>':'<button class="btn small ghost" type="button" data-act="editSubject" data-sid="'+esc(s.id)+'">Editar</button>'+(s.passed?'':'<button class="btn small soft" type="button" data-act="passSubject" data-sid="'+esc(s.id)+'">Marcar como superada</button>'))+'<button class="btn small" type="button" data-act="openSubject" data-sid="'+esc(s.id)+'">Abrir</button></div></article>';
 }
 function renderAsignaturas(){
   const all=allSubjects();const fs=folders();
@@ -3085,6 +3085,13 @@ function folderModal(f){
 Object.assign(ACT,{
   openSubject:b=>openSubject(b.dataset.sid),
   backToList:()=>{V.subjView='list';V.readMat=null;render();window.scrollTo(0,0)},
+  passSubject:b=>{const s=S.subjects[b.dataset.sid];if(!s)return;
+    openModal('<h3>¡Enhorabuena! 🎉</h3><p class="muted" style="margin:0">Marca «'+esc(s.name)+'» como superada. Dejará de salir en el desplegable y en Inicio, y la tendrás en «Superadas».</p><label class="lbl" for="mPassGrade">Nota final (opcional)<input type="text" id="mPassGrade" inputmode="decimal" maxlength="5" placeholder="Por ejemplo 8,5" style="max-width:160px"></label><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" type="button" data-mact="ok">Marcar como superada</button></div>',bx=>{
+      const go=()=>{const gv=String($('#mPassGrade').value||'').trim().replace(',','.');let g=null;if(gv!==''){g=+gv;if(!isFinite(g)||g<0||g>10){toast('Pon una nota entre 0 y 10, o déjala vacía.');return}}
+        s.passed={grade:g,date:today()};saveSubject(s);closeModal();render();toast('«'+s.name+'» superada'+(g!=null?' con un '+String(g).replace('.',','):'')+'.')};
+      bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;if(a.dataset.mact==='cancel')return closeModal();go()};
+      $('#mPassGrade').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+    })},
   editSubject:b=>{const s=S.subjects[b.dataset.sid]||cur();if(s&&!s.example)editSubjectModal(s)},
   newFolder:()=>folderModal(null),
   renameFolder:b=>{const f=folders().find(x=>x.id===b.dataset.fid);if(f)folderModal(f)},
