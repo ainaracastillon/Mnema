@@ -878,7 +878,7 @@ body.docopen{overflow:hidden}
 <div id="modal" class="modal" hidden><div class="box" id="modalBox" role="dialog" aria-modal="true"></div></div>
 <div id="toast" class="toast" role="status" hidden></div>
 
-<script src="/mnema-shim.js?v=28f8de448c"></script>
+<script src="/mnema-shim.js?v=b3f4b57370"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
@@ -1018,7 +1018,7 @@ const Store={
         this.save('meta');
       }
       try{localStorage.removeItem(LS_KEY)}catch(e){}
-      render();
+      render();setTimeout(()=>{try{qbLoadCounts()}catch(e){}},3000);
     }catch(e){this.mode='local';}
   },
   key(kind,obj){return kind==='meta'?'meta':kind+'_'+obj.id},
@@ -1058,7 +1058,7 @@ const Store={
     this.chains[k]=(this.chains[k]||Promise.resolve()).then(()=>ref.delete()).catch(()=>{});
   }
 };
-function saveSubject(s){if(s.example)return;s.updatedAt=Date.now();Store.save('s',s)}
+function saveSubject(s){if(s.example)return;s.updatedAt=Date.now();Store.save('s',s);try{if(QB.loaded&&!QB.busy)qbKick(30000)}catch(e){}}
 function saveMeta(){Store.save('meta')}
 
 /* ---------- Claude ---------- */
@@ -2238,6 +2238,7 @@ function renderTests(s){
   '<div class="stack" style="gap:6px"><span class="lbl" id="difLbl">Dificultad</span><div class="seg" role="group" aria-labelledby="difLbl">'+DIFS.map(([k,l])=>'<button type="button" data-act="testDif" data-d="'+k+'" aria-pressed="'+((c.dif||'media')===k)+'">'+l+'</button>').join('')+'</div><p class="faint" style="margin:0;font-size:13.5px">'+DIF_HELP[c.dif||'media']+'</p></div>'+
   grLine+'<div class="row"><div class="seg" role="group" aria-label="Modo"><button type="button" data-act="testMode" data-m="practica" aria-pressed="'+(c.mode==='practica')+'">Práctica</button><button type="button" data-act="testMode" data-m="simulacro" aria-pressed="'+(c.mode==='simulacro')+'">Simulacro cronometrado</button></div>'+(c.mode==='simulacro'?'<label class="row" for="tMin" style="gap:6px"><input type="number" id="tMin" min="3" max="180" value="'+c.min+'" style="width:84px"> minutos</label>':'')+'</div>'+
   '<p class="faint" style="margin:0;font-size:13.5px">'+(c.mode==='practica'?'Ves la corrección y la explicación después de cada pregunta.':'Como en el examen real: sin ayudas, con reloj, y la nota al final.')+'</p>'+
+  '<p id="qbStatus" style="margin:0;font-size:13.5px">'+qbStatusHtml(s)+'</p>'+
   '<div class="row"><button class="btn" type="button" data-act="startTest">Empezar test</button>'+(pool.length?'<button class="btn soft" type="button" data-act="retryFailed">Repetir preguntas falladas ('+pool.length+')</button>':'')+(missed.length?'<button class="btn ghost" type="button" data-act="startMissed">Preguntas nuevas sobre mis fallos</button>':'')+'</div>'+
   (pool.length?'<p class="faint" style="margin:0;font-size:13.5px">«Repetir preguntas falladas» te vuelve a poner las mismas preguntas que fallaste; cuando las aciertes, salen de la lista.</p>':'')+'</div>'+
   historyHtml(s)+'</div>';
@@ -2290,6 +2291,90 @@ function historyHtml(s){
   return '<div class="panel"><h3 style="margin-bottom:6px">Tests hechos</h3>'+h.map(({x,i})=>'<div class="mrow hrow"><span class="nm">'+esc(x.label)+' <span class="faint" style="font-size:12.5px">· '+fmtDate(x.date)+'</span></span>'+mbar((x.nota!=null?x.nota/10:x.score))+'<span class="num" style="text-align:right">'+(x.nota!=null?x.nota:x.score*10).toFixed(1).replace('.',',')+'</span>'+(x.qs?'<button class="btn small ghost" type="button" data-act="reviewTest" data-i="'+i+'">Ver respuestas</button>':'<span class="faint" style="font-size:12px">—</span>')+'</div>').join('')+
     (all.length>8&&!V.histAll?'<button class="linkbtn" type="button" data-act="histAll" style="margin-top:8px">Ver todos ('+all.length+')</button>':'')+'</div>';
 }
+
+/* ---------- banco de preguntas por tema: se crea en segundo plano (hasta 500 distintas) y los tests salen de ahí ---------- */
+const QB_TARGET=500;
+const QB={counts:{},full:{},cache:new Map(),busy:false,cur:null,pause:0,loaded:false,saveT:{}};
+const qbWait=ms=>new Promise(r=>setTimeout(r,location.protocol==='file:'&&window.__qbFast?Math.min(ms,30):ms));
+function qbOK(){return !!window.mnemaQB&&(Store.mode==='db'||(location.protocol==='file:'&&window.__qbForce))}
+function qbK(sid,tid){return sid+'|'+tid}
+function qbN(s,t){return QB.counts[qbK(s.id,t.id)]||0}
+async function qbLoadCounts(){if(!qbOK())return;try{const r=await window.mnemaQB.counts();QB.counts={};QB.full={};(r||[]).forEach(x=>{QB.counts[qbK(x.subj,x.topic)]=x.n;if(x.full)QB.full[qbK(x.subj,x.topic)]=1});QB.loaded=true;qbKick(6000)}catch(e){}}
+async function qbGet(s,t){const k=qbK(s.id,t.id);if(QB.cache.has(k))return QB.cache.get(k);let b=null;try{b=await window.mnemaQB.get(s.id,t.id)}catch(e){}
+  b=b&&Array.isArray(b.qs)?b:{qs:[],concepts:[],cursor:0,low:0};b.concepts=b.concepts||[];b.cursor=b.cursor||0;QB.cache.set(k,b);return b}
+function qbSave(s,t,b,now){const k=qbK(s.id,t.id);QB.counts[k]=b.qs.length;if(b.full)QB.full[k]=1;QB.cache.set(k,b);clearTimeout(QB.saveT[k]);
+  const go=()=>window.mnemaQB.put(s.id,t.id,b).catch(()=>{});if(now)return go();QB.saveT[k]=setTimeout(go,1500)}
+function qbHasText(s,t){return materialsOf(s.id).some(m=>(m.text||'').length>200)||((t.summary||'').length>300)}
+function qbNext(){
+  const subs=Object.values(S.subjects).filter(s=>!s.example&&!s.passed&&(s.topics||[]).length);
+  const act=S.meta&&S.meta.activeId;
+  subs.sort((a,b)=>(b.id===act)-(a.id===act)||((a.examDate||'9999')<(b.examDate||'9999')?-1:(a.examDate||'9999')>(b.examDate||'9999')?1:0));
+  // primero que cada tema tenga una base (60), luego hasta 500
+  for(const lim of [60,QB_TARGET])for(const s of subs)for(const t of s.topics){const k=qbK(s.id,t.id);if(QB.full[k]||(QB.counts[k]||0)>=lim||!qbHasText(s,t))continue;return {s,t}}
+  return null;
+}
+function qbKick(ms){clearTimeout(QB.kickT);QB.kickT=setTimeout(qbPump,ms==null?1500:ms)}
+async function qbPump(){
+  if(QB.busy||!qbOK()||!QB.loaded)return;QB.busy=true;
+  try{for(;;){
+    if(Date.now()<QB.pause)break;
+    if(document.hidden||(V.test&&V.test.loading)){await qbWait(15000);continue}
+    const nx=qbNext();if(!nx)break;
+    QB.cur=qbK(nx.s.id,nx.t.id);qbPaint();
+    const ok=await qbStep(nx.s,nx.t).catch(e=>{if(e&&(e.code==='rate_limited'||/429|cuota|quota/i.test(e.message||'')))QB.pause=Date.now()+20*60000;return false});
+    qbPaint();await qbWait(ok?15000:45000);
+  }}finally{QB.busy=false;QB.cur=null;qbPaint()}
+}
+function qbSim(a,b){const w=x=>new Set(norm(x).split(/[^a-z0-9ñ]+/).filter(z=>z.length>3));const A=w(a),B=w(b);if(!A.size||!B.size)return 0;let n=0;A.forEach(z=>{if(B.has(z))n++});if(Math.min(A.size,B.size)<3)return norm(a)===norm(b)?1:0;return n/(A.size+B.size-n)}
+async function qbStep(s,t){
+  const b=await qbGet(s,t);const sm=await needSample();
+  const ctx=contextFor(s,t,60000);
+  if(!b.concepts.length){
+    const r=await sm.json(SYS+'\n\n<temario>\n'+ctx+'\n</temario>\n\nVoy a preparar un banco de preguntas de examen del tema «'+t.title+'». Haz una lista de entre 80 y 130 conceptos, apartados, definiciones, datos, autores, fechas, procesos, clasificaciones, diferencias, causas, consecuencias y ejemplos DISTINTOS que se puedan preguntar de ESTE tema, recorriendo TODO su contenido en orden (no te quedes en el principio). Cada uno en una frase corta. Solo de este tema.\nResponde solo con JSON: {"conceptos":[""]}',{modelTier:'bank'});
+    const seen=new Set();b.concepts=((r&&r.conceptos)||[]).map(x=>String(typeof x==='string'?x:(x&&x.concepto)||'').trim()).filter(x=>x.length>2&&!seen.has(norm(x))&&seen.add(norm(x)));
+    if(b.concepts.length<5){b.full=true;b.concepts=b.concepts.length?b.concepts:[t.title]}
+    qbSave(s,t,b,true);return true;
+  }
+  const C=b.concepts,per=5,pick=[];for(let i=0;i<per&&i<C.length;i++)pick.push(C[(b.cursor+i)%C.length]);b.cursor=(b.cursor+pick.length)%Math.max(1,C.length);
+  const done=b.qs.filter(q=>pick.some(c=>norm(q.concepto)===norm(c))).map(q=>'- '+q.pregunta.slice(0,110));
+  const pass=Math.floor(b.qs.length/Math.max(1,C.length));
+  const P=SYS+'\n\n<temario>\n'+ctx+'\n</temario>\n\nEstás llenando un banco de preguntas de examen del tema «'+t.title+'». Crea 5 preguntas DISTINTAS sobre cada uno de estos conceptos (25 en total), cada una sobre un aspecto o un enfoque diferente (definición, ejemplo, comparación, causa, consecuencia, caso práctico, excepción, dato concreto…):\n'+pick.map((c,i)=>(i+1)+'. '+c).join('\n')+
+    (done.length?'\n\nYa están en el banco estas preguntas de esos conceptos. NO las repitas ni las reformules: pregunta por otras cosas:\n'+done.slice(-60).join('\n'):'')+
+    (pass>=3?'\nEl banco ya es grande: busca detalles, matices y relaciones con otros apartados que aún no se hayan preguntado.':'')+
+    '\nReparte los tipos: sobre todo tipo test (4 opciones), y también verdadero/falso, respuesta corta y alguna de desarrollo. Reparte la dificultad: fácil, media y difícil, e indícala en "dif".\n'+
+    'Las opciones incorrectas deben ser verosímiles y la correcta no siempre en la misma posición. Todo debe salir del temario.\nResponde solo con JSON: {"preguntas":[{"tipo":"test|vf|corta|desarrollo","dif":"facil|media|dificil","concepto":"el concepto de la lista, copiado tal cual","pregunta":"","opciones":["","","",""],"correcta":0,"explicacion":"por qué es correcta y, en tipo test, por qué fallan las otras (máximo 50 palabras)","fuente":"cita literal y corta del temario"}]}. "opciones" solo en tipo test. "correcta": índice 0-3 en test; true o false en vf; la respuesta modelo en corta y desarrollo.';
+  const r=await sm.json(P,{modelTier:'bank'});
+  const keys=new Set(b.qs.map(q=>norm(q.pregunta)));let add=0;
+  ((r&&r.preguntas)||[]).forEach(q0=>{const q=fixQ(q0);if(!q)return;const k=norm(q.pregunta);if(keys.has(k))return;
+    const same=b.qs.filter(x=>norm(x.concepto)===norm(q.concepto||''));if(same.some(x=>qbSim(x.pregunta,q.pregunta)>0.75))return;
+    keys.add(k);const d=norm(q.dif||'');q.dif=d.startsWith('fac')?'facil':d.startsWith('dif')?'dificil':'media';q.tema=t.title;q.qbid=rid();q.qbt=t.id;q.u=0;q.w=0;q.concepto=String(q.concepto||pick[0]).slice(0,120);b.qs.push(q);add++});
+  b.low=add<5?(b.low||0)+1:0;if(b.low>=C.length/per+2||b.qs.length>=QB_TARGET)b.full=true;
+  qbSave(s,t,b,true);return true;
+}
+function qbPaint(){const el=document.getElementById('qbStatus');const s=cur();if(el&&s)el.innerHTML=qbStatusHtml(s)}
+function qbStatusHtml(s){
+  if(!qbOK()||!s||s.example)return '';
+  const ts=scopeTopics(s)||s.topics;const n=ts.reduce((a,t)=>a+qbN(s,t),0);const all=s.topics.reduce((a,t)=>a+qbN(s,t),0);
+  const busy=QB.cur&&QB.cur.startsWith(s.id+'|');const bt=busy&&s.topics.find(t=>qbK(s.id,t.id)===QB.cur);
+  const fresh=ts.reduce((a,t)=>{const b=QB.cache.get(qbK(s.id,t.id));return a+(b?b.qs.filter(q=>!q.u).length:0)},0);
+  return '<span class="chip'+(n?' good':'')+'">Banco: '+n.toLocaleString('es-ES')+' preguntas'+(ts!==s.topics&&all!==n?' de estos temas':'')+'</span> '+(busy?'<span class="faint">Creando más preguntas de «'+esc(bt?bt.title:'')+'»…</span>':Date.now()<QB.pause?'<span class="faint">Pausa: se ha llegado al límite de la IA; sigue en un rato.</span>':n?'<span class="faint">Cada test sale de aquí, con las que aún no has visto primero.</span>':'<span class="faint">Se está preparando: mientras tanto, los tests se crean al momento.</span>');
+}
+async function qbPick(s,ts,types,c,N,opts){
+  if(!qbOK())return null;const tops=(ts&&ts.length?ts:s.topics).filter(t=>qbN(s,t)>0);if(!tops.length)return null;
+  const banks=await Promise.all(tops.map(t=>qbGet(s,t)));
+  let cands=[];banks.forEach((b,i)=>b.qs.forEach(q=>{if(types.includes(q.tipo))cands.push({q,t:tops[i],b})}));
+  if(opts.missed){const ms=missedConcepts(s).map(m=>norm(m.concept));cands=cands.filter(x=>x.q.w>0||ms.some(m=>{const k=norm(x.q.concepto);return k&&(k.includes(m)||m.includes(k))}));if(cands.length<Math.min(N,5))return null}
+  if(cands.length<N)return null;
+  const d=c.dif||'media';const rk=x=>(x.q.u||0)*10+(d!=='mixta'&&x.q.dif!==d?5:0)+Math.random();
+  const byT=new Map();cands.forEach(x=>{const k=x.t.id;if(!byT.has(k))byT.set(k,[]);byT.get(k).push(x)});byT.forEach(a=>a.sort((p,q)=>rk(p)-rk(q)));
+  const out=[],usedC=new Set(),lists=shuffle([...byT.values()]);
+  for(const strict of [true,false]){let moved=true;while(out.length<N&&moved){moved=false;for(const l of lists){if(out.length>=N)break;const j=l.findIndex(x=>!out.includes(x)&&(!strict||!usedC.has(norm(x.q.concepto))));if(j<0)continue;const x=l[j];if(strict&&x.q.u>Math.min(...l.filter(y=>!out.includes(y)).map(y=>y.q.u||0)))continue;out.push(x);usedC.add(norm(x.q.concepto));moved=true}}}
+  if(out.length<N)return null;
+  const touched=new Set();out.forEach(x=>{x.q.u=(x.q.u||0)+1;touched.add(x.t)});touched.forEach(t=>qbSave(s,t,QB.cache.get(qbK(s.id,t.id))));
+  return out.map(x=>{const q=JSON.parse(JSON.stringify(x.q));delete q.u;delete q.w;return q});
+}
+function qbMark(s,T){if(!qbOK())return;const touched=new Set();T.qs.forEach((q,i)=>{if(!q.qbid||!q.qbt)return;const b=QB.cache.get(qbK(s.id,q.qbt));if(!b)return;const o=b.qs.find(x=>x.qbid===q.qbid);if(!o)return;if(((T.ans[i]||{}).score||0)<0.6)o.w=(o.w||0)+1;touched.add(q.qbt)});
+  touched.forEach(tid=>{const t=s.topics.find(x=>x.id===tid);if(t)qbSave(s,t,QB.cache.get(qbK(s.id,tid)))})}
 async function startTest(opts={}){
   const s=cur();const c=V.testCfg;
   const types=Object.keys(c.types).filter(k=>c.types[k]);if(!types.length){toast('Elige al menos un tipo de pregunta.');return}
@@ -2303,6 +2388,7 @@ async function startTest(opts={}){
     launchTest(shuffle(bank).slice(0,c.n),label);return;
   }
   V.test={loading:true,qs:[]};render();
+  try{const fromBank=await qbPick(s,ts,types,c,c.n,opts).catch(()=>null);if(fromBank){launchTest(fromBank,label);if(V.tab!=='tests')toast('Tu test está listo: ve a Tests para hacerlo.');return}}catch(e){}
   try{
     const sm=await needSample();
     const tl={test:'test (4 opciones, una correcta)',vf:'vf (verdadero/falso)',corta:'corta (respuesta de una o dos frases)',desarrollo:'desarrollo (pregunta abierta de párrafo)'};
@@ -2407,9 +2493,10 @@ async function finishTest(){
   s.answers=s.answers||[];
   T.qs.forEach((q,i)=>s.answers.push({topicId:findTopicId(s,q.tema),ok:(T.ans[i].score||0)>=0.6,at:Date.now(),concept:q.concepto||q.pregunta.slice(0,40)}));
   if(s.answers.length>400)s.answers=s.answers.slice(-400);
-  const slim=q=>({tipo:q.tipo,tema:q.tema,pregunta:q.pregunta,opciones:q.opciones,correcta:q.correcta,explicacion:q.explicacion,fuente:q.fuente,concepto:q.concepto});
+  const slim=q=>({tipo:q.tipo,tema:q.tema,pregunta:q.pregunta,opciones:q.opciones,correcta:q.correcta,explicacion:q.explicacion,fuente:q.fuente,concepto:q.concepto,qbid:q.qbid,qbt:q.qbt});
   T.savedId=rid();s.tests=(s.tests||[]).concat([{id:T.savedId,label:T.label,date:today(),score,nota:T.mode!=='practica'?gradeOf(s,T).nota:null,sim:T.mode!=='practica',n:T.qs.length,qs:T.qs.map(slim),ans:T.ans.map(a=>({given:a.given==null?null:a.given,text:a.text||'',score:a.score||0,verdict:a.verdict||'',feedback:a.feedback||''}))}]).slice(-30);
   if(s.testDraft)delete s.testDraft;
+  try{qbMark(s,T)}catch(e){}
   saveSubject(s);markActive(T.qs.length);pushScore(s,{test:score});render();
 }
 function renderResults(s,T){
@@ -2590,7 +2677,7 @@ const ACT={
     $('#mName').addEventListener('keydown',e=>{if(e.key==='Enter')bx.querySelector('[data-mact="ok"]').click()})})},
   hideExample:()=>{S.meta.hideExample=true;if(S.meta.activeId==='ejemplo')S.meta.activeId=null;saveMeta();render()},
   delSubject:b=>{const s=(b&&b.dataset.sid&&S.subjects[b.dataset.sid])||cur();openModal('<h3>¿Eliminar «'+esc(s.name)+'»?</h3><p class="muted" style="margin:0">Se borrarán su temario, tarjetas y progreso. No se puede deshacer.</p><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn" style="background:var(--bad);color:#fff" type="button" data-mact="ok">Eliminar</button></div>',b=>{
-    b.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;if(a.dataset.mact==='ok'){materialsOf(s.id).forEach(m=>{delete S.materials[m.id];Store.remove('m',m.id)});Object.values(S.images).filter(m=>m.subjectId===s.id).forEach(m=>{delete S.images[m.id];Store.remove('i',m.id)});delete S.subjects[s.id];Store.remove('s',s.id);if(S.meta.activeId===s.id)S.meta.activeId=null;if(V.tab==='temario')V.subjView='list';saveMeta();render();toast('Asignatura eliminada.')}closeModal()}})},
+    b.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;if(a.dataset.mact==='ok'){try{window.mnemaQB&&window.mnemaQB.del(s.id).catch(()=>{})}catch(e){}materialsOf(s.id).forEach(m=>{delete S.materials[m.id];Store.remove('m',m.id)});Object.values(S.images).filter(m=>m.subjectId===s.id).forEach(m=>{delete S.images[m.id];Store.remove('i',m.id)});delete S.subjects[s.id];Store.remove('s',s.id);if(S.meta.activeId===s.id)S.meta.activeId=null;if(V.tab==='temario')V.subjView='list';saveMeta();render();toast('Asignatura eliminada.')}closeModal()}})},
   planGo:b=>{const it=buildPlan(cur()).items[+b.dataset.i];if(!it)return;
     if(it.go==='tarjetas'){V.tab='tarjetas';V.cardView='repaso';scopeOf(cur()).mode='all';startReview(false)}
     else if(it.go==='temario'){V.tab='temario';V.subjView='detail';if(it.topic){V.openTopic=it.topic;const t=cur().topics.find(x=>x.id===it.topic);render();if(t&&!t.summary&&it.cta==='Resumen')summarize(it.topic);else if(it.cta==='Tarjetas')genCards(it.topic)}else{render();if(it.cta==='Analizar')analyze()}}
@@ -2776,7 +2863,7 @@ const MANUAL=[
   steps:['Elige qué entra (todo, un bloque, un tema o varios), cuántas preguntas y de qué tipo: tipo test, verdadero/falso, respuesta corta o desarrollo.','Elige **Práctica** (ves la corrección tras cada pregunta) o **Simulacro** (con reloj y sin ayudas, como el examen real).','Elige también la **dificultad**: fácil, media, difícil o mixta.','Si no puedes terminarlo, pulsa **Guardar borrador** y continúalo más tarde desde Tests.','Al terminar, en **Tests hechos** puedes abrir cualquier test con **Ver respuestas**, y con **Repetir preguntas falladas** vuelves a hacer las que fallaste hasta acertarlas.'],
   tip:'Las respuestas abiertas se corrigen con nota y un comentario de qué te ha faltado.'},
  {id:'tutor',icon:'chat',color:'#0EA5B7',title:'Tutor',desc:'Un profe que se sabe tu temario.',
-  items:[['Explícame','Te explica lo que no entiendes, con ejemplos y comparaciones.'],['Pregúntame','Es él quien te hace preguntas para que razones tú, sin darte la respuesta.'],['Qué entra','Elige todo el temario, un bloque, un tema o varios.']]},
+  items:[['Banco de preguntas','Al subir tu temario, Mnema prepara en segundo plano un banco de hasta **500 preguntas distintas por tema**, de todos los tipos y dificultades. Los tests salen de ahí al momento y siempre te pone primero las que aún no has visto. En Tests ves cuántas hay listas.'],['Explícame','Te explica lo que no entiendes, con ejemplos y comparaciones.'],['Pregúntame','Es él quien te hace preguntas para que razones tú, sin darte la respuesta.'],['Qué entra','Elige todo el temario, un bloque, un tema o varios.']]},
  {id:'progreso',icon:'chart',color:'#8B5CF6',title:'Progreso',desc:'Sabe en qué punto estás.',
   items:[['Dominio por tema','Combina tus tarjetas (50 %), tus aciertos en tests (40 %) y si has leído el resumen (10 %).'],['Constancia','Un calendario con los días que has estudiado.'],['Para subir nota','Mnema te señala tu tema más flojo para que lo refuerces.']]},
  {id:'idiomas',feat:'idiomas',icon:'globe',color:'#0EA5B7',title:'Idiomas',desc:'Prepara Cambridge (inglés) y DELF/DALF (francés).',
@@ -3191,7 +3278,7 @@ function topicsBulkModal(s,bid){
           topicsIn(s,blk).map(t=>'<option value="t:'+t.id+'"'+(keep[g.key]==='t:'+t.id?' selected':'')+'>'+esc(t.title)+' (ya creado)</option>').join('')+'</select></div>').join('')+'</div>';
     };
     const go=up=>{const ts=titles();if(!ts.length){toast('Escribe al menos un tema.');return}const blk=$('#mBlock').value||null;
-      const ids=ts.map(title=>{const id=rid();s.topics.push({id,title:title.slice(0,120),blockId:blk,keyTerms:[],summary:'',read:false});return id});
+      const ids=ts.map(title=>{const id=rid();s.topics.push({id,title:title.slice(0,120),blockId:blk,keyTerms:[],summary:'',read:false});return id});try{qbKick(20000)}catch(e){}
       let moved=0;$('#mAssign').querySelectorAll('[data-asg]').forEach(x=>{const v=x.value;if(!v)return;const tid=v.startsWith('t:')?v.slice(2):ids[+v.slice(1)];if(!tid)return;
         groupParts(s,x.dataset.asg).forEach(m=>{m.topicId=tid;m.blockId=null;Store.save('m',m)});moved++});
       sortTopics(s);saveSubject(s);closeModal();render();
@@ -4614,6 +4701,7 @@ render();
 const meReady=window.mnemaAccount?window.mnemaAccount.get().then(u=>{V.me=u||null}).catch(()=>{}):Promise.resolve();
 const featReady=window.mnemaFeatures?window.mnemaFeatures.get().then(f=>{V.feat=f||{}}).catch(()=>{V.feat={}}):Promise.resolve();
 Promise.all([Store.init(),meReady,featReady]).then(()=>{if(S.meta.theme)applyTheme(S.meta.theme,true);applyRestore(RESTORE);applyRestoreLate(RESTORE);render();V._noNav=false;restoreScroll(RESTORE)}).catch(()=>{V._noNav=false});
+if(location.protocol==='file:')window.__mn={S,V,QB,render,qbLoadCounts,qbPump};
 })();
 </script>
 

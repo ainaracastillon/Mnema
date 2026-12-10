@@ -42,6 +42,7 @@ async function migrate() {
   const sql = [
     `CREATE TABLE IF NOT EXISTS users (id text PRIMARY KEY, username text UNIQUE NOT NULL, pass text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`,
     `CREATE TABLE IF NOT EXISTS docs (user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, doc_id text NOT NULL, body jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, doc_id))`,
+    `CREATE TABLE IF NOT EXISTS qbank (user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, subj text NOT NULL, topic text NOT NULL, body jsonb NOT NULL, n int NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (user_id, subj, topic))`,
     `CREATE TABLE IF NOT EXISTS shared (code text PRIMARY KEY, owner text NOT NULL REFERENCES users(id) ON DELETE CASCADE, body jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`,
     `CREATE TABLE IF NOT EXISTS scores (code text NOT NULL REFERENCES shared(code) ON DELETE CASCADE, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, body jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (code, user_id))`,
     `CREATE TABLE IF NOT EXISTS assets (id text PRIMARY KEY, user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE, mime text NOT NULL, data bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`,
@@ -402,6 +403,31 @@ app.delete('/api/docs/:id', auth, async (req, res) => {
   await pool.query('DELETE FROM docs WHERE user_id=$1 AND doc_id=$2', [req.uid, req.params.id]); res.json({ ok: true });
 });
 
+/* banco de preguntas por tema (aparte de los documentos, para no cargarlo al abrir la app) */
+const QB_RE = /^[A-Za-z0-9_\-]{1,80}$/;
+app.get('/api/qbank', auth, async (req, res) => {
+  const r = await pool.query("SELECT subj, topic, n, (body->>'full') = 'true' AS full FROM qbank WHERE user_id=$1", [req.uid]);
+  res.json(r.rows.map(x => ({ subj: x.subj, topic: x.topic, n: x.n, full: !!x.full })));
+});
+app.get('/api/qbank/:subj/:topic', auth, async (req, res) => {
+  if (!QB_RE.test(req.params.subj) || !QB_RE.test(req.params.topic)) return res.status(400).json({ error: 'bad_id' });
+  const r = await pool.query('SELECT body FROM qbank WHERE user_id=$1 AND subj=$2 AND topic=$3', [req.uid, req.params.subj, req.params.topic]);
+  res.json(r.rows[0] ? r.rows[0].body : {});
+});
+app.put('/api/qbank/:subj/:topic', auth, async (req, res) => {
+  if (!QB_RE.test(req.params.subj) || !QB_RE.test(req.params.topic)) return res.status(400).json({ error: 'bad_id' });
+  const body = req.body; if (!body || typeof body !== 'object' || !Array.isArray(body.qs)) return res.status(400).json({ error: 'bad_body' });
+  if (JSON.stringify(body).length > 4_000_000) return res.status(413).json({ error: 'too_large' });
+  await pool.query('INSERT INTO qbank (user_id, subj, topic, body, n, updated_at) VALUES ($1,$2,$3,$4,$5,now()) ON CONFLICT (user_id, subj, topic) DO UPDATE SET body=EXCLUDED.body, n=EXCLUDED.n, updated_at=now()', [req.uid, req.params.subj, req.params.topic, body, body.qs.length]);
+  res.json({ ok: true });
+});
+app.delete('/api/qbank/:subj', auth, async (req, res) => {
+  await pool.query('DELETE FROM qbank WHERE user_id=$1 AND subj=$2', [req.uid, req.params.subj]); res.json({ ok: true });
+});
+app.delete('/api/qbank/:subj/:topic', auth, async (req, res) => {
+  await pool.query('DELETE FROM qbank WHERE user_id=$1 AND subj=$2 AND topic=$3', [req.uid, req.params.subj, req.params.topic]); res.json({ ok: true });
+});
+
 /* grupos compartidos */
 const CODE_RE = /^[A-Z0-9]{6}$/;
 app.get('/api/shared/:code', auth, async (req, res) => {
@@ -627,7 +653,8 @@ async function runAI({ base, imgs, tier }, sink, signal) {
 }
 function aiGuard(req, res) {
   if (!AI_READY) { res.status(503).json({ code: 'unavailable', message: 'La IA no está configurada en el servidor (faltan las claves de Groq o Cloudflare).' }); return null; }
-  if (!limit('ai:' + req.uid, 120, 3600e3)) { res.status(429).json({ code: 'rate_limited', message: 'Has hecho muchas peticiones seguidas.' }); return null; }
+  if (req.body && req.body.tier === 'bank') { if (!limit('aib:' + req.uid, 200, 3600e3)) { res.status(429).json({ code: 'rate_limited', message: 'Banco de preguntas: demasiadas peticiones seguidas.' }); return null; } req.body.tier = 'default'; }
+  else if (!limit('ai:' + req.uid, 120, 3600e3)) { res.status(429).json({ code: 'rate_limited', message: 'Has hecho muchas peticiones seguidas.' }); return null; }
   const v = aiValidate(req.body); if (v.err) { res.status(v.err[0]).json(v.err[1]); return null; }
   return v;
 }

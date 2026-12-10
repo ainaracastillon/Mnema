@@ -233,6 +233,12 @@
     features: () => api('GET', '/api/admin/features'),
     setFeature: (key, mode, users) => api('PUT', '/api/admin/features/' + encodeURIComponent(key), { mode, users })
   });
+  window.mnemaQB = Object.freeze({
+    counts: () => api('GET', '/api/qbank'),
+    get: (subj, topic) => api('GET', '/api/qbank/' + encodeURIComponent(subj) + '/' + encodeURIComponent(topic)),
+    put: (subj, topic, body) => api('PUT', '/api/qbank/' + encodeURIComponent(subj) + '/' + encodeURIComponent(topic), body),
+    del: (subj, topic) => api('DELETE', '/api/qbank/' + encodeURIComponent(subj) + (topic ? '/' + encodeURIComponent(topic) : ''))
+  });
   window.mnemaBank = Object.freeze({
     list: (lang, level) => api('GET', '/api/bank?' + q({ lang, level })),
     fileUrl: (id) => '/api/bank/file/' + encodeURIComponent(id),
