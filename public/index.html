@@ -4365,7 +4365,7 @@ function renderLResult(A){
   const sel=V.lang.rv;// clave de la parte abierta
   const top='<div class="panel stack" style="align-items:center;text-align:center"><span class="eyebrow">'+esc(lv.exam)+' · '+esc(A.label)+'</span><div class="count num">'+Math.round(R.pct*100)+' %</div>'+
     (single?'':'<span class="chip '+g.c+'">'+esc(g.t)+'</span><span class="faint" style="font-size:12.5px">Estimación. '+esc(LANGS[A.code].note)+'</span>')+mbar(R.pct)+
-    '<div class="row" style="justify-content:center"><button class="btn" type="button" data-act="lAgain">'+(single?'Otro ejercicio igual':'Hacer otro')+'</button><button class="btn ghost" type="button" data-act="lHome">Volver a Inglés</button></div></div>';
+    '<div class="row" style="justify-content:center"><button class="btn" type="button" data-act="lAgain">'+(single?'Otro ejercicio igual':'Hacer otro')+'</button><button class="btn ghost" type="button" data-act="lHome">Volver a '+esc((()=>{const sc=lSecs().find(x=>x.s===(V.lang.sec||'home'));return sc&&sc.s!=='home'?sc.t:LANGS[A.code].name})())+'</button></div></div>';
   const papers=R.papers.length>1?'<div class="panel">'+R.papers.map(p=>'<div class="mrow"><span class="nm">'+esc(p.name)+'</span>'+mbar(p.pct)+'<span class="num" style="text-align:right">'+Math.round(p.pct*100)+' %</span></div>').join('')+'</div>':'';
   const parts=A.papers.map(pp=>'<div class="stack" style="gap:10px">'+(A.papers.length>1?'<h3 style="margin:6px 0 0">'+esc(pp.name)+'</h3>':'')+pp.parts.map(P=>{const r=R.parts[P.key];if(!r)return '<div class="panel"><p class="muted" style="margin:0">Part '+P.n+' · no se llegó a preparar.</p></div>';
       const open=sel===P.key||single;
