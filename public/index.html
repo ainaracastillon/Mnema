@@ -1406,7 +1406,7 @@ function renderHoy(s){
   const shortcuts=featureGrid(s,'Todo lo que puedes hacer con Mnema','Toca una herramienta para empezar.');
   return exampleBanner(s)+mailBanner+band+examNotice(s)+
     '<div class="today"><section class="panel stack"><div><h2 class="sec">Tu plan de hoy</h2><p class="muted" style="margin:4px 0 0">Empieza por arriba: es lo que más te ayuda ahora.</p></div><ul class="plan-list">'+items+'</ul></section>'+pomo+'</div>'+
-    week+shortcuts+'<p class="foot">'+(Store.mode==='db'?'Tu progreso se guarda en tu cuenta.':'Tu progreso se guarda en este navegador.')+'</p>';
+    week+'<p class="foot">'+(Store.mode==='db'?'Tu progreso se guarda en tu cuenta.':'Tu progreso se guarda en este navegador.')+'</p>';
 }
 function fmtClock(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
 function pomoTick(){
