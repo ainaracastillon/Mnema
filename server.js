@@ -499,10 +499,25 @@ app.put('/api/qbank/:subj/:topic', auth, async (req, res) => {
   if (!QB_RE.test(req.params.subj) || !QB_RE.test(req.params.topic)) return res.status(400).json({ error: 'bad_id' });
   const body = req.body; if (!body || typeof body !== 'object' || !Array.isArray(body.qs)) return res.status(400).json({ error: 'bad_body' });
   if (JSON.stringify(body).length > 4_000_000) return res.status(413).json({ error: 'too_large' });
-  const old = await pool.query("SELECT (body->>'byClaude') = 'true' AS bc FROM qbank WHERE user_id=$1 AND subj=$2 AND topic=$3", [req.uid, req.params.subj, req.params.topic]);
-  if (old.rows[0] && old.rows[0].bc && !body.byClaude) return res.status(409).json({ error: 'locked' });
+  const old = await pool.query('SELECT body FROM qbank WHERE user_id=$1 AND subj=$2 AND topic=$3', [req.uid, req.params.subj, req.params.topic]);
+  const ob = old.rows[0] && old.rows[0].body;
+  if (ob && ob.byClaude && !body.byClaude) return res.status(409).json({ error: 'locked' });
+  // Las preguntas corregidas en el servidor llevan «ed» (fecha de edición). Una copia antigua del
+  // navegador no puede pisarlas: se conserva el contenido del servidor y solo se toman sus aciertos/fallos.
+  let merged = false;
+  if (ob && Array.isArray(ob.qs)) {
+    const om = new Map(ob.qs.filter(q => q && q.qbid).map(q => [q.qbid, q]));
+    const seen = new Set();
+    body.qs = body.qs.map(q => {
+      if (!q || !q.qbid) return q; seen.add(q.qbid);
+      const o = om.get(q.qbid);
+      if (o && (o.ed || 0) > (q.ed || 0)) { merged = true; return Object.assign({}, o, { u: q.u != null ? q.u : o.u, w: q.w != null ? q.w : o.w }); }
+      return q;
+    });
+    for (const o of ob.qs) if (o && o.qbid && o.ed && !o.exq && !seen.has(o.qbid)) { body.qs.push(o); merged = true; }
+  }
   await pool.query('INSERT INTO qbank (user_id, subj, topic, body, n, updated_at) VALUES ($1,$2,$3,$4,$5,now()) ON CONFLICT (user_id, subj, topic) DO UPDATE SET body=EXCLUDED.body, n=EXCLUDED.n, updated_at=now()', [req.uid, req.params.subj, req.params.topic, body, body.qs.length]);
-  res.json({ ok: true });
+  res.json(merged ? { ok: true, qs: body.qs } : { ok: true });
 });
 app.delete('/api/qbank/:subj', auth, async (req, res) => {
   await pool.query('DELETE FROM qbank WHERE user_id=$1 AND subj=$2', [req.uid, req.params.subj]); res.json({ ok: true });

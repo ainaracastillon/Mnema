@@ -2411,10 +2411,10 @@ function qbOK(){return !!window.mnemaQB&&(Store.mode==='db'||(location.protocol=
 function qbK(sid,tid){return sid+'|'+tid}
 function qbN(s,t){return QB.counts[qbK(s.id,t.id)]||0}
 async function qbLoadCounts(){if(!qbOK())return;try{const r=await window.mnemaQB.counts();QB.counts={};QB.full={};(r||[]).forEach(x=>{QB.counts[qbK(x.subj,x.topic)]=x.n;if(x.full)QB.full[qbK(x.subj,x.topic)]=1});QB.loaded=true;qbKick(6000)}catch(e){}}
-async function qbGet(s,t){const k=qbK(s.id,t.id);if(QB.cache.has(k))return QB.cache.get(k);let b=null;try{b=await window.mnemaQB.get(s.id,t.id)}catch(e){}
-  b=b&&Array.isArray(b.qs)?b:{qs:[],concepts:[],cursor:0,low:0};b.concepts=b.concepts||[];b.cursor=b.cursor||0;QB.cache.set(k,b);return b}
+async function qbGet(s,t){const k=qbK(s.id,t.id);QB.at=QB.at||{};if(QB.cache.has(k)&&(QB.saveT[k]||Date.now()-(QB.at[k]||0)<180000))return QB.cache.get(k);let b=null;try{b=await window.mnemaQB.get(s.id,t.id)}catch(e){}
+  b=b&&Array.isArray(b.qs)?b:{qs:[],concepts:[],cursor:0,low:0};b.concepts=b.concepts||[];b.cursor=b.cursor||0;QB.at[k]=Date.now();const c=QB.cache.get(k);if(c){Object.keys(c).forEach(x=>delete c[x]);Object.assign(c,b);return c}QB.cache.set(k,b);return b}
 function qbSave(s,t,b,now){const k=qbK(s.id,t.id);QB.counts[k]=b.qs.length;if(b.full)QB.full[k]=1;QB.cache.set(k,b);clearTimeout(QB.saveT[k]);
-  const go=()=>window.mnemaQB.put(s.id,t.id,b).catch(()=>{});if(now)return go();QB.saveT[k]=setTimeout(go,1500)}
+  const go=()=>{delete QB.saveT[k];return window.mnemaQB.put(s.id,t.id,b).then(r=>{if(r&&Array.isArray(r.qs)){b.qs=r.qs;QB.counts[k]=r.qs.length}}).catch(()=>{})};if(now)return go();QB.saveT[k]=setTimeout(go,1500)}
 function qbHasText(s,t){return materialsOf(s.id).some(m=>(m.text||'').length>200)||((t.summary||'').length>300)}
 function qbNext(){
   const subs=Object.values(S.subjects).filter(s=>!s.example&&!s.passed&&(s.topics||[]).length);
