@@ -3013,7 +3013,7 @@ function renderCuenta(s){
   const A=ACC();const u=V.me;
   const subs=Object.values(S.subjects).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
   const th=S.meta.theme||'system';
-  const secs=[A?['perfil','Perfil']:null,A?['seguridad','Contraseña']:null,['asignaturas','Asignaturas'],['preferencias','Preferencias'],window.mnemaInstall?['app','Instalar la app']:null,['manual','Manual de uso'],A?['ayuda','Ayuda y contacto']:null,A?['sesion','Sesión']:null].filter(Boolean);
+  const secs=[['perfil','Perfil'],['manual','Manual de uso'],A?['ayuda','Ayuda y contacto']:null].filter(Boolean);
   if(!V.acctTab||!secs.some(x=>x[0]===V.acctTab))V.acctTab=secs[0][0];
   const nav='<nav class="subnav" aria-label="Secciones de Mi cuenta">'+secs.map(([k,l])=>'<button type="button" data-act="acctTab" data-v="'+k+'" aria-pressed="'+(V.acctTab===k)+'">'+l+'</button>').join('')+'</nav>';
   const head='<div class="acct-head"><span class="avatar big" aria-hidden="true">'+avatarInner(u)+'</span><div style="min-width:0"><h2 class="sec" style="font-size:24px;overflow-wrap:anywhere">'+esc(u?(u.displayName||u.username):'Mi cuenta')+'</h2>'+(u?'<span class="muted" style="font-size:14px;overflow-wrap:anywhere">@'+esc(u.username)+(u.email?' · '+esc(u.email):'')+'</span>':'')+'</div></div>';
@@ -3038,10 +3038,8 @@ function renderCuenta(s){
   const manual=renderManual();
   const sesion=!A?'':'<section class="panel stack danger-zone" id="ac-sesion"><h3>Sesión</h3><div class="row"><button class="btn ghost" type="button" data-act="logout">Cerrar sesión</button>'+(V.me&&V.me.isSuperadmin?'</div><p class="faint" style="margin:0;font-size:13px">Esta es la cuenta de superadministradora: está protegida y no se puede eliminar nunca.</p></section>':'<button class="btn danger" type="button" data-act="delAccount">Eliminar mi cuenta</button></div><p class="faint" style="margin:0;font-size:13px">Eliminar la cuenta borra para siempre tu temario, tarjetas, progreso y los grupos que hayas creado.</p></section>');
   const ayuda=!A?'':'<section class="panel stack" id="ac-ayuda"><div><h3>Ayuda y contacto</h3><p class="muted" style="margin:4px 0 0">¿Algo no funciona, tienes una duda o una idea para mejorar Mnema? Escríbenos y te responderemos a tu correo.</p></div><div class="form2"><label class="lbl" for="ctKind">Tipo<select id="ctKind">'+[['consulta','Duda o consulta'],['sugerencia','Sugerencia'],['error','Algo no funciona']].map(([v,l])=>'<option value="'+v+'"'+(dv('ctKind','consulta')===v?' selected':'')+'>'+l+'</option>').join('')+'</select></label><label class="lbl" for="ctSubj">Asunto<input type="text" id="ctSubj" maxlength="140" value="'+esc(dv('ctSubj',''))+'"></label></div><label class="lbl" for="ctBody">Mensaje<textarea id="ctBody" rows="5" maxlength="5000">'+esc(dv('ctBody',''))+'</textarea></label><div class="row">'+busyBtn('contact','Enviar mensaje','Enviando…','sendContact')+'</div></section>';
-  const SEC={perfil,seguridad:'',asignaturas:asig,preferencias:pref,app:inst,manual,ayuda,sesion};
-  let body=SEC[V.acctTab];
-  if(V.acctTab==='seguridad'){const m=perfil.indexOf('<section class="panel stack" id="ac-seg">');body=m>=0?perfil.slice(m):''}
-  if(V.acctTab==='perfil'){const m=perfil.indexOf('<section class="panel stack" id="ac-seg">');body=m>=0?perfil.slice(0,m):perfil}
+  const SEC={perfil:perfil+asig+pref+inst+sesion,manual,ayuda};
+  const body=SEC[V.acctTab];
   return '<div class="stack">'+head+nav+(body||'')+'</div>';
 }
 async function accountDo(key,fn,ok){
