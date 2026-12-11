@@ -78,6 +78,10 @@ async function migrate() {
   for (const q of extra) { try { await pool.query(q); } catch (e) { console.warn('Migración:', e.message); } }
   // Solo hay una superadministradora: la cuenta con el identificador configurado.
   await pool.query("UPDATE users SET role='user' WHERE role='superadmin' AND id<>$1", [SUPERADMIN_ID]);
+  // La cuenta de la superadministradora no se puede borrar nunca, ni siquiera por SQL directo.
+  await pool.query(`CREATE OR REPLACE FUNCTION protect_superadmin() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF OLD.id = '${SUPERADMIN_ID.replace(/'/g,"''")}' OR OLD.role = 'superadmin' THEN RAISE EXCEPTION 'La cuenta de la superadministradora no se puede eliminar.'; END IF; RETURN OLD; END $f$`);
+  await pool.query('DROP TRIGGER IF EXISTS users_protect_superadmin ON users');
+  await pool.query('CREATE TRIGGER users_protect_superadmin BEFORE DELETE ON users FOR EACH ROW EXECUTE FUNCTION protect_superadmin()');
   await pool.query("UPDATE users SET role='superadmin', suspended_at=NULL, suspend_reason=NULL, delete_suggested_at=NULL WHERE id=$1", [SUPERADMIN_ID]);
 }
 
@@ -227,7 +231,7 @@ app.post('/api/account/password', auth, async (req, res) => {
   res.json({ ok: true });
 });
 app.post('/api/account/delete', auth, async (req, res) => {
-  if (isSuper(req.user)) return res.status(403).json({ error: 'La cuenta de la superadministradora no se puede eliminar desde la app.' });
+  if (isSuper(req.user)) return res.status(403).json({ error: 'La cuenta de la superadministradora no se puede eliminar nunca.' });
   const r = await pool.query('SELECT pass FROM users WHERE id=$1', [req.uid]);
   if (!r.rows[0] || !checkPass(String(req.body.password || ''), r.rows[0].pass)) return res.status(401).json({ error: 'La contraseña no es correcta.' });
   await pool.query('DELETE FROM users WHERE id=$1', [req.uid]); forget(req.uid);

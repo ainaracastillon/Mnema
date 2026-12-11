@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voces de Claude</title>
+<meta name="claude:search" content="Página sencilla para escuchar las cuatro voces de Claude leyendo una frase de ejemplo en inglés y en francés, con un botón por voz.">
+<style>
+/* VOICE calm · IDEA a row of studio microphones · PICTURE the four voice buttons · COLOUR Mnema navy + blue · TYPE DM Sans */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5fb,#0e1230);--card:light-dark(#fff,#171c44);--ink:light-dark(#141a4a,#eef0ff);--mut:light-dark(#5a6190,#a9afd6);--acc:#3b6cf5;--line:light-dark(#dfe3f3,#2a3064)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "DM Sans",system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.wrap{max-width:760px;margin:0 auto;padding:clamp(24px,4vw,48px) 18px}
+h1{font-size:34px;line-height:1.1;margin:0 0 8px}
+.sub{color:var(--mut);margin:0 0 22px}
+.seg{display:inline-flex;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:3px;margin-bottom:18px}
+.seg button{border:0;background:none;color:var(--mut);font:inherit;font-weight:600;padding:9px 16px;border-radius:9px;cursor:pointer;min-height:44px}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+.v{display:flex;gap:14px;align-items:center;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;cursor:pointer;font:inherit;color:inherit;text-align:left;min-height:72px}
+.v:hover{border-color:var(--acc)}
+.v .ic{width:44px;height:44px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;flex:none;font-size:16px}
+.v.on .ic{animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.08);opacity:.8}}
+.v b{display:block;font-size:17px}.v span{color:var(--mut);font-size:14px}
+.msg{margin-top:18px;color:var(--mut);font-size:14px;min-height:1.4em}
+.txt{margin-top:22px;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;font-size:15px}
+</style>
+<div class="wrap">
+  <h1>Las voces de Claude</h1>
+  <p class="sub">Pulsa una voz para escucharla leyendo un fragmento de Listening.</p>
+  <div class="seg" role="group" aria-label="Idioma"><button type="button" data-l="en" aria-pressed="true">Inglés</button><button type="button" data-l="fr" aria-pressed="false">Francés</button></div>
+  <div class="grid" id="grid"></div>
+  <p class="msg" id="msg" role="status"></p>
+  <div class="txt" id="txt"></div>
+</div>
+<script>
+{
+const V=[['glassy','Glassy','Narrador de los audios'],['airy','Airy','Voz de mujer en los diálogos'],['rounded','Rounded','Voz de hombre en los diálogos'],['buttery','Buttery','Segunda voz de hombre']];
+const T={en:"Did you enjoy the concert last night? Honestly, the sound wasn't great, but the band was brilliant, and I'd definitely go and see them again.",fr:"Tu as aimé le concert hier soir ? Franchement, le son n'était pas terrible, mais le groupe était génial, et j'irais les revoir sans hésiter."};
+let lang='en',on=null,tts=null;
+const grid=document.getElementById('grid'),msg=document.getElementById('msg'),txt=document.getElementById('txt');
+function draw(){grid.innerHTML=V.map(([id,n,d])=>'<button class="v'+(on===id?' on':'')+'" type="button" data-v="'+id+'"><span class="ic">'+(on===id?'■':'▶')+'</span><span><b>'+n+'</b><span>'+d+'</span></span></button>').join('');txt.textContent='«'+T[lang]+'»'}
+draw();
+let st='';
+const ready=(window.claude&&window.claude.use?Promise.race([Promise.resolve(window.claude.use('tts')).catch(()=>null),new Promise(r=>setTimeout(()=>r(null),6000))]):Promise.resolve(null)).then(t=>{tts=t;
+  if(t&&t.onState)try{t.onState(x=>{st=x.state+(x.reason?' ('+x.reason+')':'');if(x.state==='idle'&&x.reason&&!/completed|viewer_stopped|replaced/.test(x.reason))msg.textContent='La voz de Claude se paró: '+x.reason+'. Prueba otra vez o usa la del dispositivo.'})}catch(_){}
+  msg.textContent=t?'Voces de Claude listas. Si no oyes nada en el iPhone, quita el modo silencio y sube el volumen.':'Las voces de Claude no están disponibles aquí: sonará la voz del dispositivo.';return t});
+function devVoice(text){const ss=window.speechSynthesis;if(!ss)return Promise.reject({code:'none'});
+  const vs=ss.getVoices().filter(x=>x.lang.toLowerCase().startsWith(lang));const sc=x=>(/natural|neural|premium|enhanced|online|google/i.test(x.name)?10:0);vs.sort((a,b)=>sc(b)-sc(a));
+  return new Promise((res,rej)=>{ss.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=lang==='fr'?'fr-FR':'en-GB';if(vs[0])u.voice=vs[0];u.onend=res;u.onerror=e=>rej(e);ss.speak(u)})}
+document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;lang=b.dataset.l;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(tts&&on){try{tts.stop()}catch(_){}}try{speechSynthesis.cancel()}catch(_){}on=null;draw()});
+grid.addEventListener('click',e=>{const b=e.target.closest('.v');if(!b)return;const id=b.dataset.v;
+  if(on===id){try{tts&&tts.stop()}catch(_){}try{speechSynthesis.cancel()}catch(_){}on=null;draw();return}
+  on=id;draw();
+  const run=t=>{if(t){msg.textContent='Reproduciendo con la voz '+id+' de Claude…';return t.speak(T[lang],{voice:id,language:lang}).then(()=>{msg.textContent='Listo.'},err=>{
+      const c=err&&err.code;if(c==='viewer_stopped')return;msg.textContent='La voz de Claude no respondió ('+(c||'error')+'): uso la voz del dispositivo.';return devVoice(T[lang])})}
+    msg.textContent='Reproduciendo con la voz del dispositivo…';return devVoice(T[lang]).then(()=>{msg.textContent='Listo.'},()=>{msg.textContent='Este dispositivo no puede reproducir voz.'})};
+  const p=tts?run(tts):ready.then(run);
+  Promise.resolve(p).finally(()=>{if(on===id){on=null;draw()}});
+});
+}
+</script>
+</body></html>
