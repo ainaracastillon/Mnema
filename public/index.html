@@ -1501,7 +1501,6 @@ function renderGrading(s){
   const ex=(()=>{const n=30,okN=18,badN=8,blN=4;const T={qs:Array.from({length:n},(_,i)=>({tipo:'test'})),ans:Array.from({length:n},(_,i)=>i<okN?{given:0,score:1}:i<okN+badN?{given:1,score:0}:{given:null})};const r=gradeOf(Object.assign({},s,{grading:g}),T);return 'Ejemplo con 30 preguntas: 18 bien, 8 mal y 4 en blanco → <b>'+r.nota.toFixed(2).replace('.',',')+'</b> ('+(r.pass?'aprobado':'suspenso')+')'})();
   return '<details class="panel grwrap" id="grWrap"'+(V.grOpen?' open':'')+'><summary class="grsum"><span><span class="eyebrow">Corrección</span><b class="grtit">Cómo se corrige el examen</b><small class="faint">'+esc(gradeSummary(s))+'</small></span><svg class="grchev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="stack grpanel" style="margin-top:14px"><p class="muted" style="margin:0;font-size:14px">Solo se aplica a los <b>simulacros cronometrados</b>; los tests de práctica se puntúan como siempre.</p>'+
     '<div class="seg" role="group" aria-label="Criterio">'+M.map(([k,l])=>'<button type="button" data-act="grMode" data-m="'+k+'" aria-pressed="'+(g.mode===k)+'">'+l+'</button>').join('')+'</div>'+body+
-    '<div class="stack" style="gap:6px"><div class="grrow"><span>El examen tendrá</span>'+num('qMin',g.qMin||'','1',84)+'<span>a</span>'+num('qMax',g.qMax||'','1',84)+'<span>preguntas</span></div><p class="faint" style="margin:0;font-size:13px">Si te han dado un número fijo, ponlo solo en la primera casilla; si te han dado un rango (por ejemplo, de 40 a 50), rellena las dos. Tus simulacros tendrán ese número de preguntas.</p></div>'+
     '<div class="grrow"><span>Nota para aprobar</span>'+num('pass',g.pass,'0.1',90)+'</div>'+
     '<p class="grex" style="margin:0">'+ex+'</p>'+
     '<div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-act="grClose">Cancelar</button><button class="btn" type="button" data-act="grSave">Guardar criterio</button></div></div></details>';
@@ -1514,6 +1513,30 @@ document.addEventListener('input',e=>{const el=e.target;if(!el||!el.dataset||!V.
 function grEx(el){const g=V.grDraft.g;{const p=el.closest('.grpanel');const ex=p&&p.querySelector('.grex');if(ex){const s=cur();const n=30;const T={qs:Array.from({length:n},()=>({tipo:'test'})),ans:Array.from({length:n},(_,i)=>i<18?{given:0,score:1}:i<26?{given:1,score:0}:{given:null})};const r=gradeOf(Object.assign({},s,{grading:g}),T);ex.innerHTML='Ejemplo con 30 preguntas: 18 bien, 8 mal y 4 en blanco → <b>'+r.nota.toFixed(2).replace('.',',')+'</b> ('+(r.pass?'aprobado':'suspenso')+')'}}}
 document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.id==='grWrap'){V.grOpen=d.open;}},true);
 document.addEventListener('change',e=>{const el=e.target;if(el&&el.dataset&&el.dataset.grc&&V.grDraft){V.grDraft.g[el.dataset.grc]=el.checked;if(el.dataset.grc==='blankAsWrong')render()}});
+const ES_TYPES=[['test','Tipo test'],['vf','Verdadero / falso'],['corta','Respuesta corta'],['desarrollo','Desarrollo']];
+function examSpec(s){const e=s&&s.examSpec;if(!e)return null;const ty=Object.keys(e.types||{}).filter(k=>e.types[k]);return {types:ty,opts:+e.opts||0,min:+e.min||0,dif:e.dif||'',at:e.at||0}}
+function examSpecTxt(s){const e=examSpec(s);const eq=examQ(s);const p=[];if(eq)p.push(examQTxt(eq));if(e){if(e.types.length)p.push(e.types.map(k=>(ES_TYPES.find(x=>x[0]===k)||[,k])[1].toLowerCase()).join(', '));if(e.opts&&e.types.includes('test'))p.push(e.opts+' opciones por pregunta tipo test');if(e.min)p.push(e.min+' minutos');if(e.dif)p.push('dificultad '+((DIFS.find(d=>d[0]===e.dif)||[,e.dif])[1]).toLowerCase())}return p.join(' · ')}
+function applyExamSpec(s,force){const e=examSpec(s);const c=V.testCfg;if(!e&&!examQ(s))return false;const key=s.id+':'+((e&&e.at)||0)+':'+JSON.stringify((s.grading&&[s.grading.qMin,s.grading.qMax])||0);if(!force&&c._specKey===key)return false;c._specKey=key;
+  if(e){if(e.types.length){c.types={test:false,vf:false,corta:false,desarrollo:false};e.types.forEach(k=>c.types[k]=true)}if(e.min)c.min=clamp(e.min,3,180);if(e.dif)c.dif=e.dif}
+  const eq=examQ(s);if(eq&&c.mode!=='simulacro'){const n=[5,10,15,20,30].reduce((a,b)=>Math.abs(b-eq.lo)<Math.abs(a-eq.lo)?b:a,10);c.n=n}return true}
+function trimOpts(q,n){if(!q||q.tipo!=='test'||!Array.isArray(q.opciones)||!(n>=2)||q.opciones.length<=n)return q;const others=shuffle(q.opciones.map((_,i)=>i).filter(i=>i!==q.correcta)).slice(0,n-1);const keep=[q.correcta].concat(others).sort((a,b)=>a-b);return Object.assign({},q,{opciones:keep.map(i=>q.opciones[i]),correcta:keep.indexOf(q.correcta)})}
+function renderExamSpec(s){
+  if(s.example)return '';
+  const e=s.examSpec||{};const d=V.esDraft&&V.esDraft.sid===s.id?V.esDraft.d:(V.esDraft={sid:s.id,d:{qMin:(s.grading&&s.grading.qMin)||'',qMax:(s.grading&&s.grading.qMax)||'',types:Object.assign({test:false,vf:false,corta:false,desarrollo:false},e.types||{}),opts:e.opts||0,min:e.min||'',dif:e.dif||''}}).d;
+  const sum=examSpecTxt(s)||'Todavía sin indicar';
+  return '<details class="panel grwrap" id="esWrap"'+(V.esOpen?' open':'')+'><summary class="grsum"><span><span class="eyebrow">Examen</span><b class="grtit">Características del examen</b><small class="faint">'+esc(sum)+'</small></span><svg class="grchev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="stack grpanel" style="margin-top:14px">'+
+    '<p class="muted" style="margin:0;font-size:14px">Cuenta cómo será el examen y el apartado <b>Tests</b> se configurará solo así: mismos tipos de pregunta, número de opciones, tiempo y número de preguntas en los simulacros.</p>'+
+    '<div class="stack" style="gap:6px"><span class="lbl">Número de preguntas</span><div class="grrow"><span>El examen tendrá</span><input type="number" inputmode="numeric" step="1" min="0" data-es="qMin" value="'+esc(d.qMin)+'" style="max-width:84px" aria-label="Número de preguntas (mínimo)"><span>a</span><input type="number" inputmode="numeric" step="1" min="0" data-es="qMax" value="'+esc(d.qMax)+'" style="max-width:84px" aria-label="Número de preguntas (máximo)"><span>preguntas</span></div><p class="faint" style="margin:0;font-size:13px">Si es un número fijo, ponlo solo en la primera casilla; si te han dado un rango (por ejemplo, de 40 a 50), rellena las dos.</p></div>'+
+    '<div class="stack" style="gap:6px"><span class="lbl">Tipos de pregunta que entran</span><div class="checks">'+ES_TYPES.map(([k,l])=>'<label class="check" for="es_'+k+'"><input type="checkbox" id="es_'+k+'" data-est="'+k+'"'+(d.types[k]?' checked':'')+'>'+l+'</label>').join('')+'</div></div>'+
+    '<div class="grrow"><label class="lbl" for="esOpts" style="max-width:320px">Opciones en las preguntas tipo test<select id="esOpts" data-es="opts">'+[[0,'Sin indicar (4)'],[2,'2 opciones'],[3,'3 opciones'],[4,'4 opciones'],[5,'5 opciones']].map(([v,l])=>'<option value="'+v+'"'+(+d.opts===v?' selected':'')+'>'+l+'</option>').join('')+'</select></label></div>'+
+    '<div class="grrow"><span>Duración del examen</span><input type="number" inputmode="numeric" step="1" min="0" max="240" data-es="min" value="'+esc(d.min)+'" style="max-width:90px" aria-label="Minutos"><span>minutos</span></div>'+
+    '<div class="stack" style="gap:6px"><span class="lbl" id="esDifL">Dificultad que esperas</span><div class="seg" role="group" aria-labelledby="esDifL"><button type="button" data-act="esDif" data-d="" aria-pressed="'+(!d.dif)+'">Sin indicar</button>'+DIFS.map(([k,l])=>'<button type="button" data-act="esDif" data-d="'+k+'" aria-pressed="'+(d.dif===k)+'">'+l+'</button>').join('')+'</div></div>'+
+    '<p class="faint" style="margin:0;font-size:13px">La forma de corregir (si los fallos restan, la nota para aprobar…) se indica justo debajo, en «Cómo se corrige el examen».</p>'+
+    '<div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-act="esClose">Cancelar</button><button class="btn" type="button" data-act="esSave">Guardar características</button></div></div></details>';
+}
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.id==='esWrap'){V.esOpen=d.open;}},true);
+document.addEventListener('input',e=>{const el=e.target;if(!el||!el.dataset||!V.esDraft)return;const d=V.esDraft.d;if(el.dataset.es)d[el.dataset.es]=el.value===''?'':+el.value;else if(el.dataset.est)d.types[el.dataset.est]=el.checked});
+document.addEventListener('change',e=>{const el=e.target;if(!el||!el.dataset||!V.esDraft)return;const d=V.esDraft.d;if(el.dataset.es)d[el.dataset.es]=el.value===''?'':+el.value;else if(el.dataset.est)d.types[el.dataset.est]=el.checked});
 function renderExamen(s){
   const ns=examNotesOf(s);const d=V.exDraft||(V.exDraft={kind:'entra',text:'',scope:''});const ed=V.exEdit&&ns.find(n=>n.id===V.exEdit);
   const days=s.examDate?daysBetween(today(),s.examDate):null;const ek=ed?(V.exEditKind||ed.kind):d.kind;
@@ -1532,7 +1555,7 @@ function renderExamen(s){
     (V.exDocBusy?'<div class="status" role="status"><span class="spin"></span>'+esc(V.exDocBusy)+'</div>':'')+
     docs.map(d=>'<div class="exrow"><div class="exbody"><b>'+esc(d.name)+'</b><small class="faint">Subido el '+esc(fmtDate(d.date))+' · '+(d.items?d.items+' indicaci'+(d.items===1?'ón sacada':'ones sacadas'):'se tiene en cuenta tal cual')+'</small>'+(V.exDocOpen===d.id?'<div class="exdoctxt">'+esc(d.text).replace(/\n/g,'<br>')+'</div>':'')+'</div><span class="row" style="gap:6px"><button class="btn small ghost" type="button" data-act="exDocView" data-id="'+d.id+'">'+(V.exDocOpen===d.id?'Ocultar texto':'Ver texto')+'</button><button class="btn small ghost" type="button" data-act="exDocExtract" data-id="'+d.id+'">Sacar indicaciones</button><button class="btn small danger" type="button" data-act="exDocDel" data-id="'+d.id+'">Quitar</button></span></div>').join('')+
     '<input type="file" id="exDocIn" accept=".pdf,.docx,.txt,.md,image/*" hidden></div>';
-  return intro+renderGrading(s)+exQPanel(s)+docUp+form+list;
+  return intro+renderExamSpec(s)+renderGrading(s)+exQPanel(s)+docUp+form+list;
 }
 /* preguntas de exámenes que sube la estudiante: se pasan al banco de preguntas, al tema que toca */
 function exQTopicText(s,t){const ms=materialsOf(s.id).filter(m=>m.topicId===t.id).map(m=>m.text||'').join(' ');return [t.title,(t.keyTerms||[]).join(', '),t.summary||'',ms].join('\n').slice(0,40000)}
@@ -2308,11 +2331,13 @@ function renderTests(s){
   if(T&&T.qs.length)return renderQuestion(s,T);
   const c=V.testCfg;
   if(!c._difInit){c._difInit=1;const pd=S.meta&&S.meta.prefs&&S.meta.prefs.testDif;if(pd&&DIF_HELP[pd])c.dif=pd}
+  applyExamSpec(s);
   const missed=missedConcepts(s);
   const types=[['test','Tipo test'],['vf','Verdadero / falso'],['corta','Respuesta corta'],['desarrollo','Desarrollo']];
   if(!s.topics.length)return '<div class="stack">'+exampleBanner(s)+'<div class="panel empty"><h2 class="sec">Primero, tu temario</h2><p class="muted">Sube y analiza tu temario para que Mnema pueda hacerte tests de cada tema.</p><button class="btn" type="button" data-act="go" data-tab="temario">Ir a la asignatura</button></div></div>';
   const pool=failedPool(s);const nEx=examNotesOf(s).length+(s.examDocs||[]).length;const grLine=c.mode==='practica'?'':'<p class="faint" style="margin:0;font-size:13.5px">Corrección del simulacro: '+esc(gradeSummary(s))+' · <button class="linkbtn" type="button" data-act="goExamen">cambiar</button></p>';
-  return '<div class="stack">'+exampleBanner(s)+draftPanel(s)+(nEx?'<div class="banner"><span class="chip spark">Examen</span><span class="t">Las preguntas tienen en cuenta '+nEx+' indicaci'+(nEx===1?'ón':'ones')+' de la profesora (lo que entra y lo que no).</span><button class="btn small ghost" type="button" data-act="goExamen">Ver</button></div>':'')+
+  const esTxt=examSpecTxt(s);const esLine=esTxt?'<div class="banner"><span class="chip spark">Como tu examen</span><span class="t">El test está configurado con las características de tu examen: '+esc(esTxt)+'.</span><button class="btn small ghost" type="button" data-act="goExamen">Cambiar</button></div>':'';
+  return '<div class="stack">'+exampleBanner(s)+draftPanel(s)+esLine+(nEx?'<div class="banner"><span class="chip spark">Examen</span><span class="t">Las preguntas tienen en cuenta '+nEx+' indicaci'+(nEx===1?'ón':'ones')+' de la profesora (lo que entra y lo que no).</span><button class="btn small ghost" type="button" data-act="goExamen">Ver</button></div>':'')+
   '<div class="panel stack"><h2 class="sec">Nuevo test</h2>'+
   scopePicker(s,'De qué temas salen las preguntas')+((c.mode==='simulacro'&&examQ(s))?'<p style="margin:0"><span class="lbl">Número de preguntas</span><br><b>'+esc(examQTxt(examQ(s)))+'</b> <span class="faint" style="font-size:13.5px">como en tu examen'+(examQ(s).lo!==examQ(s).hi?' (cada simulacro sale con un número dentro del rango)':'')+' · <button class="linkbtn" type="button" data-act="goExamen">cambiar</button></span></p>':'<label class="lbl" for="tN" style="max-width:220px">Número de preguntas<select id="tN">'+[5,10,15,20,30].map(n=>'<option'+(c.n===n?' selected':'')+'>'+n+'</option>').join('')+'</select></label>')+
   '<div class="stack" style="gap:6px"><span class="lbl">Tipos de pregunta</span><div class="checks">'+types.map(([k,l])=>'<label class="check" for="ty_'+k+'"><input type="checkbox" id="ty_'+k+'" data-ty="'+k+'"'+(c.types[k]?' checked':'')+'>'+l+'</label>').join('')+'</div></div>'+
@@ -2504,7 +2529,7 @@ async function startTest(opts={}){
   try{const fromBank=await qbPick(s,ts,types,c,nQ,opts).catch(()=>null);if(fromBank){launchTest(fromBank,label);if(V.tab!=='tests')toast('Tu test está listo: ve a Tests para hacerlo.');return}}catch(e){}
   try{
     const sm=await needSample();
-    const tl={test:'test (4 opciones, una correcta)',vf:'vf (verdadero/falso)',corta:'corta (respuesta de una o dos frases)',desarrollo:'desarrollo (pregunta abierta de párrafo)'};
+    const _eo=(examSpec(s)||{}).opts;const tl={test:'test ('+(_eo>=2?_eo:4)+' opciones, una correcta)',vf:'vf (verdadero/falso)',corta:'corta (respuesta de una o dos frases)',desarrollo:'desarrollo (pregunta abierta de párrafo)'};
     let focus='';
     if(opts.missed){focus='\nCéntrate en estos conceptos que el estudiante ha fallado (pregúntalos de otra forma):\n'+missedConcepts(s).slice(0,15).map(m=>'- '+m.concept).join('\n')}
     const scope=opts.missed?'todo el temario':scopeText(s);
@@ -2546,7 +2571,7 @@ async function startTest(opts={}){
   }catch(e){V.test=null;render();toast(errMsg(e))}
 }
 function launchTest(qs,label,res){
-  const c=V.testCfg;res=res||{};if(!res.ans)qs=qs.map(q=>fixQ(q)||q).filter(q=>fixQ(q)).map(shuffleOpts);if(!qs.length){toast('No hay preguntas válidas para este test.');V.test=null;render();return}
+  const c=V.testCfg;res=res||{};const _es=examSpec(cur());const _no=_es&&_es.opts>=2?_es.opts:0;if(!res.ans)qs=qs.map(q=>fixQ(q)||q).filter(q=>fixQ(q)).map(q=>_no?trimOpts(q,_no):q).map(shuffleOpts);if(!qs.length){toast('No hay preguntas válidas para este test.');V.test=null;render();return}
   V.test={qs,i:res.i||0,ans:res.ans||qs.map(()=>null),mode:c.mode,label,start:Date.now(),endsAt:c.mode==='simulacro'?Date.now()+(res.left!=null?res.left:c.min*60000):null,done:false};
   clearInterval(V.testTimer);
   if(V.test.endsAt)V.testTimer=setInterval(()=>{const T=V.test;if(!T||T.done){clearInterval(V.testTimer);return}const left=T.endsAt-Date.now();if(left<=0){clearInterval(V.testTimer);toast('Se acabó el tiempo.');finishTest();return}const el=$('#tClock');if(el)el.textContent=fmtClock(Math.ceil(left/1000))},1000);
@@ -2794,7 +2819,7 @@ const ACT={
   planGo:b=>{const it=buildPlan(cur()).items[+b.dataset.i];if(!it)return;
     if(it.go==='tarjetas'){V.tab='tarjetas';V.cardView='repaso';scopeOf(cur()).mode='all';startReview(false)}
     else if(it.go==='temario'){V.tab='temario';V.subjView='detail';if(it.topic){V.openTopic=it.topic;const t=cur().topics.find(x=>x.id===it.topic);render();if(t&&!t.summary&&it.cta==='Resumen')summarize(it.topic);else if(it.cta==='Tarjetas')genCards(it.topic)}else{render();if(it.cta==='Analizar')analyze()}}
-    else if(it.go==='tests'){V.tab='tests';if(it.sim){V.testCfg.mode='simulacro';scopeOf(cur()).mode='all';V.testCfg.n=20;V.testCfg.types={test:true,vf:true,corta:false,desarrollo:false}}else if(it.topic)setScopeOne(cur(),it.topic);V.test=null;render()}
+    else if(it.go==='tests'){V.tab='tests';if(it.sim){V.testCfg.mode='simulacro';scopeOf(cur()).mode='all';V.testCfg.n=20;V.testCfg.types={test:true,vf:true,corta:false,desarrollo:false};applyExamSpec(cur(),true)}else if(it.topic)setScopeOne(cur(),it.topic);V.test=null;render()}
     window.scrollTo(0,0)},
   pomoToggle:()=>{const p=V.pomo;if(p.running){clearInterval(p.t);p.running=false}else{p.running=true;p.t=setInterval(pomoTick,1000)}render()},
   pomoReset:()=>{setPomo(V.pomo.mode);render()},
@@ -3688,13 +3713,20 @@ Object.assign(ACT,{
   grMode:b=>{if(!V.grDraft)return;V.grDraft.g.mode=b.dataset.m;if(b.dataset.m==='resta'&&!V.grDraft.g.wrong)V.grDraft.g.wrong=0.33;render()},
   grDocUp:()=>{const i=$('#grDocIn');if(!i)return;i.value='';i.onchange=()=>{const f=i.files&&i.files[0];if(f)grDocRead(f)};i.click()},
   grClose:()=>{V.grOpen=false;V.grDraft=null;render()},
+  esDif:b=>{if(!V.esDraft)return;V.esDraft.d.dif=b.dataset.d;render()},
+  esClose:()=>{V.esOpen=false;V.esDraft=null;render()},
+  esSave:()=>{const s=cur();if(!s||!V.esDraft)return;const d=V.esDraft.d;const types={};ES_TYPES.forEach(([k])=>{if(d.types[k])types[k]=true});
+    let a=Math.max(0,Math.round(+d.qMin||0)),b=Math.max(0,Math.round(+d.qMax||0));if(!a&&b)a=b;if(b&&b<a){const t=a;a=b;b=t}
+    s.grading=Object.assign({},s.grading||{},{qMin:a,qMax:b});
+    s.examSpec={types,opts:+d.opts||0,min:Math.max(0,Math.min(240,Math.round(+d.min||0))),dif:d.dif||'',at:Date.now()};
+    saveSubject(s);V.esDraft=null;V.esOpen=false;if(V.grDraft&&V.grDraft.g){V.grDraft.g.qMin=a;V.grDraft.g.qMax=b}applyExamSpec(s,true);render();toast('Guardado. El apartado Tests ya está configurado como tu examen.')},
   grSet:b=>{if(!V.grDraft)return;const g=V.grDraft.g,k=b.dataset.k,f=+b.dataset.f,bb=+b.dataset.b;g[k+'F']=f;g[k+'B']=bb;g[k]=bb/f;render()},
   grAddRow:()=>{if(!V.grDraft)return;const g=V.grDraft.g;g.rows=(g.rows&&g.rows.length?g.rows:[{a:'',n:''}]);g.rows.push({a:'',n:''});render()},
   grDelRow:b=>{if(!V.grDraft)return;const g=V.grDraft.g;g.rows=(g.rows||[]).filter((r,i)=>i!==+b.dataset.i);render()},
   grSave:()=>{const s=cur();if(!s||!V.grDraft)return;const g=V.grDraft.g;
     const rows=(g.rows||[]).filter(r=>r.a!==''&&r.n!==''&&isFinite(+r.a)&&isFinite(+r.n)).map(r=>({a:+r.a,n:Math.min(10,+r.n)})).sort((x,y)=>x.a-y.a);
     if(g.mode==='tabla'&&!rows.length){toast('Añade al menos una fila a la tabla.');return}
-    s.grading={mode:g.mode,pass:+g.pass||5,wrong:+g.wrong||0,blank:0,blankAsWrong:!!g.blankAsWrong,wrongF:+g.wrongF||0,wrongB:+g.wrongB||0,qMin:Math.max(0,Math.round(+g.qMin||0)),qMax:Math.max(0,Math.round(+g.qMax||0)),base:+g.base||0,rows,interp:!!g.interp,doc:(s.grading&&s.grading.doc)||null};saveSubject(s);V.grDraft=null;render();V.grOpen=false;render();toast('Criterio guardado. Tus simulacros se corregirán así.')},
+    s.grading={mode:g.mode,pass:+g.pass||5,wrong:+g.wrong||0,blank:0,blankAsWrong:!!g.blankAsWrong,wrongF:+g.wrongF||0,wrongB:+g.wrongB||0,qMin:(s.grading&&s.grading.qMin)||0,qMax:(s.grading&&s.grading.qMax)||0,base:+g.base||0,rows,interp:!!g.interp,doc:(s.grading&&s.grading.doc)||null};saveSubject(s);V.grDraft=null;render();V.grOpen=false;render();toast('Criterio guardado. Tus simulacros se corregirán así.')},
   blankQ:()=>{const T=V.test;if(!T)return;T.ans[T.i]={given:null,text:'',blank:true,checked:true,score:0,verdict:'En blanco'};if(T.i>=T.qs.length-1)finishTest();else{T.i++;render();window.scrollTo(0,0)}},
   exCancel:()=>{V.exEdit=null;V.exEditKind=null;render()},
   exDel:b=>{const s=cur();openModal('<h3>¿Quitar esta indicación?</h3><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn danger" type="button" data-mact="ok">Quitar</button></div>',bx=>{bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;closeModal();if(a.dataset.mact==='ok'){s.examNotes=examNotesOf(s).filter(n=>n.id!==b.dataset.id);saveSubject(s);render();toast('Indicación quitada.')}}})},
