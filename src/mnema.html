@@ -2586,9 +2586,10 @@ function renderQuestion(s,T){
   const canNext=prac?reveal&&!(a&&a.selfCheck):true;
   return '<div class="stack qcard"><div class="progress-line"><span class="num faint" style="font-size:13px">'+(T.i+1)+' / '+T.qs.length+'</span>'+mbar((T.i+(reveal?1:0))/T.qs.length)+(T.endsAt?'<span class="chip warn num" id="tClock">'+fmtClock(Math.max(0,Math.ceil((T.endsAt-Date.now())/1000)))+'</span>':'')+'<button class="btn small soft" type="button" data-act="draftTest">Guardar borrador</button><button class="btn small ghost" type="button" data-act="quitTest">Salir</button></div>'+
   '<div class="panel stack"><div class="row"><span class="chip">'+esc(q.tema||'')+'</span><span class="chip spark">'+({test:'Tipo test',vf:'Verdadero o falso',corta:'Respuesta corta',desarrollo:'Desarrollo'}[q.tipo])+'</span></div><h2 style="font-size:19px;font-weight:500;line-height:1.4;text-wrap:pretty">'+esc(q.pregunta)+'</h2>'+inner+fb+'</div>'+
-  '<div class="row" style="justify-content:space-between">'+(T.i>0&&!prac?'<button class="btn ghost" type="button" data-act="prevQ">Anterior</button>':'<span></span>')+(!prac&&!(a&&(a.given!=null||String(a.text||'').trim()))?'<button class="btn ghost" type="button" data-act="blankQ">Dejar en blanco</button>':'')+
+  '<div class="row qnav" style="justify-content:space-between">'+(T.i>0&&!prac?'<button class="btn ghost" type="button" data-act="prevQ">Anterior</button>':'<span></span>')+(!prac&&!(a&&(a.given!=null||String(a.text||'').trim()))?'<button class="btn ghost" type="button" data-act="blankQ">Dejar en blanco</button>':'')+
   (last?'<button class="btn" type="button" data-act="finishTest"'+(canNext?'':' disabled')+'>'+(prac?'Ver resultados':'Entregar examen')+'</button>':'<button class="btn" type="button" data-act="nextQ"'+(canNext?'':' disabled')+'>Siguiente</button>')+'</div></div>';
 }
+function qFit(){requestAnimationFrame(()=>{const n=document.querySelector('.qcard .qnav');if(!n)return;const r=n.getBoundingClientRect(),lim=window.innerHeight-24;if(r.bottom>lim)window.scrollBy({top:r.bottom-lim,behavior:'smooth'})})}
 function checkClosed(q,given){
   const correct=q.tipo==='vf'?(q.correcta===true||q.correcta==='true'?0:1):Number(q.correcta);
   return given===correct;
@@ -2880,12 +2881,12 @@ const ACT={
   startMissed:()=>startTest({missed:true}),
   scopeMode:b=>{const s=cur();const sc=scopeOf(s);sc.mode=b.dataset.m;V.review=null;clearInterval(V.gameTimer);V.game=null;render()},
   pick:b=>{const T=V.test;const i=+b.dataset.i;const q=T.qs[T.i];
-    if(T.mode==='practica'){const ok=checkClosed(q,i);T.ans[T.i]={given:i,checked:true,score:ok?1:0}}else T.ans[T.i]={given:i};render()},
+    if(T.mode==='practica'){const ok=checkClosed(q,i);T.ans[T.i]={given:i,checked:true,score:ok?1:0}}else T.ans[T.i]={given:i};render();qFit()},
   gradeOpen:async()=>{const T=V.test;const q=T.qs[T.i];const text=($('#openAns')||{}).value||'';if(!text.trim()){toast('Escribe tu respuesta primero.');return}
     const sm=await getSample();T.ans[T.i]={text};
-    if(!sm){T.ans[T.i]={text,checked:true,score:0,selfCheck:true,verdict:'Compara con la respuesta modelo'};render();return}
-    await withBusy('grade',async()=>{try{const res=await gradeOpenAnswers([{q,text}]);const g=res&&res[0];T.ans[T.i]={text,checked:true,score:g?clamp(Number(g.nota)/10,0,1):0,verdict:g&&g.veredicto,feedback:g&&g.comentario}}catch(e){T.ans[T.i]={text,checked:true,score:0,selfCheck:true,verdict:'Compara con la respuesta modelo'};throw e}})},
-  self:b=>{const T=V.test;const a=T.ans[T.i];a.score=+b.dataset.v;a.selfCheck=false;a.verdict=a.score>=0.75?'Te la sabías':a.score>=0.4?'A medias':'Para repasar';render()},
+    if(!sm){T.ans[T.i]={text,checked:true,score:0,selfCheck:true,verdict:'Compara con la respuesta modelo'};render();qFit();return}
+    await withBusy('grade',async()=>{try{const res=await gradeOpenAnswers([{q,text}]);const g=res&&res[0];T.ans[T.i]={text,checked:true,score:g?clamp(Number(g.nota)/10,0,1):0,verdict:g&&g.veredicto,feedback:g&&g.comentario}}catch(e){T.ans[T.i]={text,checked:true,score:0,selfCheck:true,verdict:'Compara con la respuesta modelo'};throw e}});qFit()},
+  self:b=>{const T=V.test;const a=T.ans[T.i];a.score=+b.dataset.v;a.selfCheck=false;a.verdict=a.score>=0.75?'Te la sabías':a.score>=0.4?'A medias':'Para repasar';render();qFit()},
   nextQ:()=>{const T=V.test;saveOpen();T.i=Math.min(T.qs.length-1,T.i+1);render();window.scrollTo(0,0)},
   prevQ:()=>{const T=V.test;saveOpen();T.i=Math.max(0,T.i-1);render()},
   finishTest:()=>{saveOpen();finishTest()},
