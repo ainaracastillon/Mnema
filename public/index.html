@@ -3265,6 +3265,9 @@ async function shareSync(){
       seen.materials=[...sm];
       for(const q of (x.qb||[])){
         if(!window.mnemaQB)break;const t={id:q.topic};const b=await qbGet(s,t);const have=new Set(b.qs.map(z=>z.qbid));const sn=new Set(b.originSeen||[]);let n=0;
+        const byId=new Map(b.qs.filter(z=>z&&z.qbid).map((z,i)=>[z.qbid,i]));
+        // preguntas corregidas en el original (llevan «ed» más reciente): se actualiza el texto y se conservan tus aciertos y fallos
+        q.qs.forEach(z=>{if(!z.qbid||!have.has(z.qbid))return;const i=byId.get(z.qbid);const o=b.qs[i];if((z.ed||0)>(o.ed||0)){b.qs[i]=Object.assign({},z,{u:o.u||0,w:o.w||0});n++}});
         q.qs.forEach(z=>{if(!z.qbid||have.has(z.qbid)||sn.has(z.qbid))return;b.qs.push(z);sn.add(z.qbid);n++});
         if(n){b.originSeen=[...sn];await qbSave(s,t,b,true);added+=n}
       }
