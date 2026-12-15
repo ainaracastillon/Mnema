@@ -98,7 +98,7 @@ function readToken(t) {
 function cookies(req) { const out = {}; (req.headers.cookie || '').split(';').forEach(c => { const i = c.indexOf('='); if (i > 0) out[c.slice(0, i).trim()] = decodeURIComponent(c.slice(i + 1).trim()); }); return out; }
 function setSession(res, u) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `${COOKIE}=${u ? makeToken(u.id, u.session_ver) : ''}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${u ? 60 * 60 * 24 * 60 : 0}${secure}`);
+  res.append('Set-Cookie', `${COOKIE}=${u ? makeToken(u.id, u.session_ver) : ''}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${u ? 60 * 60 * 24 * 60 : 0}${secure}`);
 }
 const USER_COLS = 'id, username, email, display_name, avatar, role, suspended_at, suspend_reason, session_ver, last_seen_at, created_at, delete_suggested_at, delete_suggested_by, delete_suggested_reason';
 const userCache = new Map();
@@ -179,7 +179,63 @@ app.post('/api/login', async (req, res) => {
   if (u.suspended_at) return res.status(403).json({ error: 'Tu cuenta está suspendida.' + (u.suspend_reason ? ' Motivo: ' + u.suspend_reason : '') + ' Si crees que es un error, escribe a la administración.' });
   forget(u.id); setSession(res, u); res.json(publicUser(u));
 });
-app.post('/api/logout', (req, res) => { setSession(res, null); res.json({ ok: true }); });
+app.post('/api/logout', (req, res) => { setSession(res, null); setAccts(res, null); res.json({ ok: true }); });
+
+/* ---------- varias cuentas (solo superadministración): añadir cuentas y cambiar sin cerrar sesión ---------- */
+const ACCTS = 'mnema_a';
+function setAccts(res, toks) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  const v = toks && toks.length ? encodeURIComponent(toks.join('~')) : '';
+  res.append('Set-Cookie', `${ACCTS}=${v}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${v ? 60 * 60 * 24 * 60 : 0}${secure}`);
+}
+async function acctState(req) {
+  const cur = await sessionUser(req); if (!cur) return null;
+  const raw = (cookies(req)[ACCTS] || '').split('~').filter(Boolean).slice(0, 12);
+  const list = []; const seen = new Set([cur.id]);
+  list.push({ u: cur, tok: cookies(req)[COOKIE] });
+  for (const t of raw) {
+    const tk = readToken(t); if (!tk || seen.has(tk.uid)) continue;
+    const u = await loadUser(tk.uid); if (!u || (u.session_ver || 0) !== tk.ver || u.suspended_at) continue;
+    seen.add(u.id); list.push({ u, tok: t });
+  }
+  return { cur, list, allowed: list.some(x => isSuper(x.u)) };
+}
+const acctPublic = (u) => ({ id: u.id, username: u.username, displayName: u.display_name || '', avatarUrl: u.avatar || '', isSuperadmin: isSuper(u) });
+app.get('/api/accounts', async (req, res) => {
+  const st = await acctState(req); if (!st) return res.status(401).json({ error: 'not_signed_in' });
+  if (!st.allowed) return res.json({ allowed: false, accounts: [] });
+  res.json({ allowed: true, current: st.cur.id, accounts: st.list.map(x => acctPublic(x.u)) });
+});
+app.post('/api/accounts/add', async (req, res) => {
+  const st = await acctState(req); if (!st) return res.status(401).json({ error: 'not_signed_in' });
+  if (!st.allowed) return res.status(403).json({ error: 'Solo la superadministradora puede añadir cuentas.' });
+  const login = String(req.body.username || '').trim(); const password = String(req.body.password || '');
+  if (!limit('login:' + req.ip, 20, 600e3)) return res.status(429).json({ error: 'Demasiados intentos. Espera unos minutos.' });
+  const r = await pool.query('SELECT id, pass FROM users WHERE lower(username)=lower($1) OR lower(email)=lower($1) LIMIT 1', [login]);
+  if (!r.rows[0] || !checkPass(password, r.rows[0].pass)) return res.status(401).json({ error: 'Usuario, correo o contraseña incorrectos.' });
+  const u = await loadUser(r.rows[0].id);
+  if (u.suspended_at) return res.status(403).json({ error: 'Esa cuenta está suspendida.' });
+  const toks = st.list.filter(x => x.u.id !== u.id).map(x => x.tok);
+  forget(u.id); setSession(res, u); setAccts(res, toks.concat(makeToken(u.id, u.session_ver)).slice(-12));
+  res.json(acctPublic(u));
+});
+app.post('/api/accounts/switch', async (req, res) => {
+  const st = await acctState(req); if (!st) return res.status(401).json({ error: 'not_signed_in' });
+  if (!st.allowed) return res.status(403).json({ error: 'No tienes permiso para cambiar de cuenta.' });
+  const x = st.list.find(a => a.u.id === String(req.body.id || ''));
+  if (!x) return res.status(404).json({ error: 'Esa cuenta ya no está añadida. Vuelve a añadirla.' });
+  forget(x.u.id); setSession(res, x.u); setAccts(res, st.list.map(a => a.tok));
+  res.json(acctPublic(x.u));
+});
+app.post('/api/accounts/remove', async (req, res) => {
+  const st = await acctState(req); if (!st) return res.status(401).json({ error: 'not_signed_in' });
+  if (!st.allowed) return res.status(403).json({ error: 'No tienes permiso.' });
+  const id = String(req.body.id || '');
+  if (id === st.cur.id) return res.status(400).json({ error: 'No puedes quitar la cuenta que estás usando.' });
+  const rest = st.list.filter(a => a.u.id !== id);
+  if (!rest.some(a => isSuper(a.u))) return res.status(400).json({ error: 'No puedes quitar la cuenta de superadministradora.' });
+  setAccts(res, rest.map(a => a.tok)); res.json({ ok: true });
+});
 /* funciones que se activan desde administración (nadie / algunos / todos) */
 const FEATURES = { idiomas: 'Idiomas' };
 let featCache = null;

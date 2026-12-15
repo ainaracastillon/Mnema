@@ -187,6 +187,14 @@
     }
   });
 
+  /* ---- varias cuentas (superadministración) ---- */
+  window.mnemaAccounts = Object.freeze({
+    list: () => api('GET', '/api/accounts'),
+    add: (username, password) => api('POST', '/api/accounts/add', { username, password }),
+    switchTo: (id) => api('POST', '/api/accounts/switch', { id }),
+    remove: (id) => api('POST', '/api/accounts/remove', { id })
+  });
+
   /* ---- cuenta (para la sección Mi cuenta) ---- */
   window.mnemaAccount = Object.freeze({
     async get() { const m = await me(); return m.user; },
