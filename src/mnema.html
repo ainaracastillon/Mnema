@@ -141,7 +141,7 @@ mark{background:var(--spark-soft);color:var(--ink);padding:0 3px;border-radius:4
 .stat .v{font-family:var(--f-mono);font-size:26px;line-height:1.1;color:var(--ink)}
 .stat .k{font-size:12.5px;color:var(--ink-3)}
 .flash{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);padding:28px 24px;min-height:260px;display:flex;flex-direction:column;gap:14px;max-width:680px;margin:0 auto;width:100%}
-.flash .q{font-size:21px;font-weight:500;line-height:1.35;text-wrap:balance}
+.flash .q{font-size:21px;font-weight:500;line-height:1.35;text-wrap:pretty}
 .flash .a{font-size:17px;border-top:1px dashed var(--line);padding-top:14px}
 .flash .src{font-size:13px;color:var(--ink-3);font-style:italic}
 .grades{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:680px;margin:0 auto;width:100%}
@@ -2585,7 +2585,7 @@ function renderQuestion(s,T){
   const last=T.i===T.qs.length-1;
   const canNext=prac?reveal&&!(a&&a.selfCheck):true;
   return '<div class="stack qcard"><div class="progress-line"><span class="num faint" style="font-size:13px">'+(T.i+1)+' / '+T.qs.length+'</span>'+mbar((T.i+(reveal?1:0))/T.qs.length)+(T.endsAt?'<span class="chip warn num" id="tClock">'+fmtClock(Math.max(0,Math.ceil((T.endsAt-Date.now())/1000)))+'</span>':'')+'<button class="btn small soft" type="button" data-act="draftTest">Guardar borrador</button><button class="btn small ghost" type="button" data-act="quitTest">Salir</button></div>'+
-  '<div class="panel stack"><div class="row"><span class="chip">'+esc(q.tema||'')+'</span><span class="chip spark">'+({test:'Tipo test',vf:'Verdadero o falso',corta:'Respuesta corta',desarrollo:'Desarrollo'}[q.tipo])+'</span></div><h2 style="font-size:19px;font-weight:500;line-height:1.4">'+esc(q.pregunta)+'</h2>'+inner+fb+'</div>'+
+  '<div class="panel stack"><div class="row"><span class="chip">'+esc(q.tema||'')+'</span><span class="chip spark">'+({test:'Tipo test',vf:'Verdadero o falso',corta:'Respuesta corta',desarrollo:'Desarrollo'}[q.tipo])+'</span></div><h2 style="font-size:19px;font-weight:500;line-height:1.4;text-wrap:pretty">'+esc(q.pregunta)+'</h2>'+inner+fb+'</div>'+
   '<div class="row" style="justify-content:space-between">'+(T.i>0&&!prac?'<button class="btn ghost" type="button" data-act="prevQ">Anterior</button>':'<span></span>')+(!prac&&!(a&&(a.given!=null||String(a.text||'').trim()))?'<button class="btn ghost" type="button" data-act="blankQ">Dejar en blanco</button>':'')+
   (last?'<button class="btn" type="button" data-act="finishTest"'+(canNext?'':' disabled')+'>'+(prac?'Ver resultados':'Entregar examen')+'</button>':'<button class="btn" type="button" data-act="nextQ"'+(canNext?'':' disabled')+'>Siguiente</button>')+'</div></div>';
 }
