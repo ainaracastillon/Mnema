@@ -2961,7 +2961,7 @@ async function accGo(fn,busy){const M=window.mnemaAccounts;if(!M)return;
 function closeAcctMenu(){const mn=$('.amenu');if(mn&&!mn.hidden){mn.hidden=true;const b=$('.amenu-btn');if(b)b.setAttribute('aria-expanded','false')}}
 document.addEventListener('click',e=>{const mn=$('.amenu');if(!mn)return;
   const it=e.target.closest('.amenu [data-am]');
-  if(it){const k=it.dataset.am;closeAcctMenu();if(k==='reload'){reloadApp();return}if(k==='logout'){ACT.logout&&ACT.logout();return}if(k==='sw'){accGo(M=>M.switchTo(it.dataset.id));return}if(k==='addacc'){V.tab='cuenta';V.acctTab='perfil';render();setTimeout(()=>{const f=$('#accLogin');if(f){f.scrollIntoView({block:'center'});f.focus()}},60);return}V.tab=k;render();window.scrollTo(0,0);return}
+  if(it){const k=it.dataset.am;closeAcctMenu();if(k==='reload'){reloadApp();return}if(k==='logout'){ACT.logout&&ACT.logout();return}if(k==='sw'){accGo(M=>M.switchTo(it.dataset.id));return}if(k==='addacc'){V.tab='cuenta';V.acctTab='cuentas';render();setTimeout(()=>{const f=$('#accLogin');if(f){f.scrollIntoView({block:'center'});f.focus()}},60);return}V.tab=k;render();window.scrollTo(0,0);return}
   if(!e.target.closest('.amenu-wrap'))closeAcctMenu()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAcctMenu()});
 function renderAvatarBtn(){document.querySelectorAll('.acct-av').forEach(b=>{b.innerHTML=avatarInner(V.me)});document.querySelectorAll('.acct-name').forEach(b=>{b.textContent=V.me?(V.me.displayName||V.me.username):'Mi cuenta'})}
@@ -3052,8 +3052,8 @@ function renderCuenta(s){
   const A=ACC();const u=V.me;
   const subs=Object.values(S.subjects).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
   const th=S.meta.theme||'system';
-  const secs=[['perfil','Perfil'],['manual','Manual de uso'],A?['ayuda','Ayuda y contacto']:null].filter(Boolean);
-  if(!V.acctTab||!secs.some(x=>x[0]===V.acctTab))V.acctTab=secs[0][0];
+  const secs=[['perfil','Perfil'],(A&&V.accts&&V.accts.allowed)?['cuentas','Cuentas']:null,['manual','Manual de uso'],A?['ayuda','Ayuda y contacto']:null].filter(Boolean);
+  if(!V.acctTab||(!secs.some(x=>x[0]===V.acctTab)&&!(V.acctTab==='cuentas'&&V.accts===undefined)))V.acctTab=secs[0][0];
   const nav='<nav class="subnav" aria-label="Secciones de Mi cuenta">'+secs.map(([k,l])=>'<button type="button" data-act="acctTab" data-v="'+k+'" aria-pressed="'+(V.acctTab===k)+'">'+l+'</button>').join('')+'</nav>';
   const head='<div class="acct-head"><span class="avatar big" aria-hidden="true">'+avatarInner(u)+'</span><div style="min-width:0"><h2 class="sec" style="font-size:24px;overflow-wrap:anywhere">'+esc(u?(u.displayName||u.username):'Mi cuenta')+'</h2>'+(u?'<span class="muted" style="font-size:14px;overflow-wrap:anywhere">@'+esc(u.username)+(u.email?' · '+esc(u.email):'')+'</span>':'')+'</div></div>';
   const perfil=!A?'':'<section class="panel stack" id="ac-perfil"><h3>Perfil</h3>'+
@@ -3083,7 +3083,7 @@ function renderCuenta(s){
       (a.id===L.current?'<span class="faint" style="font-size:13px">En uso</span>':'<button class="btn small" type="button" data-act="accSwitch" data-id="'+esc(a.id)+'">Cambiar</button>'+(a.isSuperadmin?'':'<button class="btn small ghost" type="button" data-act="accRemove" data-id="'+esc(a.id)+'">Quitar</button>'))+'</div>').join('')+'</div>'+
     '<div class="form2"><label class="lbl" for="accLogin">Usuario o correo<input type="text" id="accLogin" autocomplete="off" autocapitalize="none" spellcheck="false"></label><label class="lbl" for="accPass">Contraseña<input type="password" id="accPass" autocomplete="off"></label></div>'+
     '<div class="row">'+busyBtn('accAdd','Añadir cuenta','Entrando…','accAdd')+'</div></section>';
-  const SEC={perfil:perfil+cuentas+asig+pref+inst+sesion,manual,ayuda};
+  const SEC={perfil:perfil+asig+pref+inst+sesion,cuentas,manual,ayuda};
   const body=SEC[V.acctTab];
   return '<div class="stack">'+head+nav+(body||'')+'</div>';
 }
