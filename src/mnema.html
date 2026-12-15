@@ -2496,7 +2496,7 @@ async function qbPick(s,ts,types,c,N,opts){
 function qbMark(s,T){if(!qbOK())return;const touched=new Set();T.qs.forEach((q,i)=>{if(!q.qbid||!q.qbt)return;const b=QB.cache.get(qbK(s.id,q.qbt));if(!b)return;const o=b.qs.find(x=>x.qbid===q.qbid);if(!o)return;if(((T.ans[i]||{}).score||0)<0.6)o.w=(o.w||0)+1;touched.add(q.qbt)});
   touched.forEach(tid=>{const t=s.topics.find(x=>x.id===tid);if(t)qbSave(s,t,QB.cache.get(qbK(s.id,tid)))})}
 async function startTest(opts={}){
-  const s=cur();const c=V.testCfg;
+  const s=cur();const c=V.testCfg;V.pendingAgain={sid:s.id,opts:Object.assign({},opts),cfg:JSON.parse(JSON.stringify(c)),scope:JSON.parse(JSON.stringify(scopeOf(s)))};
   const types=Object.keys(c.types).filter(k=>c.types[k]);if(!types.length){toast('Elige al menos un tipo de pregunta.');return}
   const t=opts.missed?null:scopeFocus(s);const ts=opts.missed?null:scopeTopics(s);
   const difL=(DIFS.find(d=>d[0]===(c.dif||'media'))||DIFS[1])[1].toLowerCase();
@@ -2555,7 +2555,8 @@ async function startTest(opts={}){
 }
 function launchTest(qs,label,res){
   const c=V.testCfg;res=res||{};const _es=examSpec(cur());const _no=_es&&_es.opts>=2?_es.opts:0;if(!res.ans)qs=qs.map(q=>fixQ(q)||q).filter(q=>fixQ(q)).map(q=>_no?trimOpts(q,_no):q).map(shuffleOpts);if(!qs.length){toast('No hay preguntas válidas para este test.');V.test=null;render();return}
-  V.test={qs,i:res.i||0,ans:res.ans||qs.map(()=>null),mode:c.mode,label,start:Date.now(),endsAt:c.mode==='simulacro'?Date.now()+(res.left!=null?res.left:c.min*60000):null,done:false};
+  const again=V.pendingAgain||null;V.pendingAgain=null;
+  V.test={qs,i:res.i||0,ans:res.ans||qs.map(()=>null),mode:c.mode,label,again,start:Date.now(),endsAt:c.mode==='simulacro'?Date.now()+(res.left!=null?res.left:c.min*60000):null,done:false};
   clearInterval(V.testTimer);
   if(V.test.endsAt)V.testTimer=setInterval(()=>{const T=V.test;if(!T||T.done){clearInterval(V.testTimer);return}const left=T.endsAt-Date.now();if(left<=0){clearInterval(V.testTimer);toast('Se acabó el tiempo.');finishTest();return}const el=$('#tClock');if(el)el.textContent=fmtClock(Math.ceil(left/1000))},1000);
   render();
@@ -2898,7 +2899,7 @@ const ACT={
   histAll:()=>{V.histAll=true;render()},
   retryFailed:()=>{const s=cur();const pool=shuffle(failedPool(s));if(!pool.length){toast('No tienes preguntas falladas pendientes.');return}V.testCfg.mode='practica';launchTest(pool.slice(0,Math.max(V.testCfg.n,10)),'Preguntas falladas')},
   retryThese:()=>{const T=V.test;if(!T)return;const qs=T.qs.filter((q,i)=>((T.ans[i]||{}).score||0)<0.6);if(!qs.length)return;V.testCfg.mode='practica';launchTest(shuffle(qs),'Falladas de: '+String(T.label).replace(/^Falladas de: /,''))},
-  newTest:()=>{V.test=null;render()},
+  newTest:()=>{const T=V.test;const a=T&&!T.review&&T.again;const s=cur();if(a&&s&&a.sid===s.id){V.testCfg=Object.assign(V.testCfg,JSON.parse(JSON.stringify(a.cfg)));V.scopes=V.scopes||{};V.scopes[s.id]=JSON.parse(JSON.stringify(a.scope));V.test=null;window.scrollTo(0,0);startTest(a.opts);return}V.test=null;render()},
   failCards:()=>{const T=V.test;const s=cur();let n=0;
     T.qs.forEach((q,i)=>{if((T.ans[i].score||0)>=0.6)return;let a=q.tipo==='test'?q.opciones[Number(q.correcta)]:q.tipo==='vf'?((q.correcta===true||q.correcta==='true')?'Verdadero':'Falso')+'. '+(q.explicacion||''):String(q.correcta);
       s.cards.push({id:rid(),topicId:findTopicId(s,q.tema),q:q.pregunta,a,src:q.fuente||'',ease:2.5,interval:0,reps:0,lapses:0,due:today()});n++});
