@@ -2430,8 +2430,8 @@ function renderQBank(s){
     (list.length?list.slice(0,F.n).map(item).join(''):'<p class="muted">No hay preguntas con esos filtros.</p>')+
     (list.length>F.n?'<button class="btn soft" type="button" data-act="qbMore">Ver más ('+(list.length-F.n)+')</button>':'')+'</div>';
 }
-/* ---------- banco de preguntas por tema: se crea en segundo plano (hasta 500 distintas) y los tests salen de ahí ---------- */
-const QB_TARGET=500;
+/* ---------- banco de preguntas por tema: se crea en segundo plano (hasta 150 distintas) y los tests salen de ahí ---------- */
+const QB_TARGET=150;
 const QB={counts:{},full:{},cache:new Map(),busy:false,cur:null,pause:0,loaded:false,saveT:{}};
 const qbWait=ms=>new Promise(r=>setTimeout(r,location.protocol==='file:'&&window.__qbFast?Math.min(ms,30):ms));
 function qbOK(){return !!window.mnemaQB&&(Store.mode==='db'||(location.protocol==='file:'&&window.__qbForce))}
@@ -2447,11 +2447,11 @@ function qbNext(){
   const subs=Object.values(S.subjects).filter(s=>!s.example&&!s.passed&&(s.topics||[]).length);
   const act=S.meta&&S.meta.activeId;
   subs.sort((a,b)=>(b.id===act)-(a.id===act)||((a.examDate||'9999')<(b.examDate||'9999')?-1:(a.examDate||'9999')>(b.examDate||'9999')?1:0));
-  // primero que cada tema tenga una base (60), luego hasta 500
+  // primero que cada tema tenga una base (60), luego hasta 150
   for(const lim of [60,QB_TARGET])for(const s of subs)for(const t of s.topics){const k=qbK(s.id,t.id);if(QB.full[k]||(QB.counts[k]||0)>=lim||!qbHasText(s,t))continue;return {s,t}}
   return null;
 }
-const QB_AUTO=false; /* el banco lo escribe Claude: la app no gasta la IA gratuita en llenarlo */
+const QB_AUTO=true; /* banco automático de 150 preguntas por tema; los bancos más grandes no se tocan */
 function qbKick(ms){if(!QB_AUTO&&!(location.protocol==='file:'&&window.__qbFast))return;clearTimeout(QB.kickT);QB.kickT=setTimeout(qbPump,ms==null?1500:ms)}
 async function qbPump(){
   if(QB.busy||!qbOK()||!QB.loaded)return;QB.busy=true;
@@ -2469,7 +2469,7 @@ async function qbStep(s,t){
   const b=await qbGet(s,t);const sm=await needSample();
   const ctx=contextFor(s,t,60000);
   if(!b.concepts.length){
-    const r=await sm.json(SYS+'\n\n<temario>\n'+ctx+'\n</temario>\n\nVoy a preparar un banco de preguntas de examen del tema «'+t.title+'». Haz una lista de entre 80 y 130 conceptos, apartados, definiciones, datos, autores, fechas, procesos, clasificaciones, diferencias, causas, consecuencias y ejemplos DISTINTOS que se puedan preguntar de ESTE tema, recorriendo TODO su contenido en orden (no te quedes en el principio). Cada uno en una frase corta. Solo de este tema.\nResponde solo con JSON: {"conceptos":[""]}',{modelTier:'bank'});
+    const r=await sm.json(SYS+'\n\n<temario>\n'+ctx+'\n</temario>\n\nVoy a preparar un banco de preguntas de examen del tema «'+t.title+'». Haz una lista de entre 30 y 40 conceptos, apartados, definiciones, datos, autores, fechas, procesos, clasificaciones, diferencias, causas, consecuencias y ejemplos DISTINTOS que se puedan preguntar de ESTE tema, recorriendo TODO su contenido en orden (no te quedes en el principio). Cada uno en una frase corta. Solo de este tema.\nResponde solo con JSON: {"conceptos":[""]}',{modelTier:'bank'});
     const seen=new Set();b.concepts=((r&&r.conceptos)||[]).map(x=>String(typeof x==='string'?x:(x&&x.concepto)||'').trim()).filter(x=>x.length>2&&!seen.has(norm(x))&&seen.add(norm(x)));
     if(b.concepts.length<5){b.full=true;b.concepts=b.concepts.length?b.concepts:[t.title]}
     qbSave(s,t,b,true);return true;
@@ -3016,7 +3016,7 @@ const MANUAL=[
   steps:['Elige qué entra (todo, un bloque, un tema o varios), cuántas preguntas y de qué tipo: tipo test, verdadero/falso, respuesta corta o desarrollo.','Elige **Práctica** (ves la corrección tras cada pregunta) o **Simulacro** (con reloj y sin ayudas, como el examen real).','Elige también la **dificultad**: fácil, media, difícil o mixta.','Si no puedes terminarlo, pulsa **Guardar borrador** y continúalo más tarde desde Tests.','Al terminar, en **Tests hechos** puedes abrir cualquier test con **Ver respuestas**, y con **Repetir preguntas falladas** vuelves a hacer las que fallaste hasta acertarlas.'],
   tip:'Las respuestas abiertas se corrigen con nota y un comentario de qué te ha faltado.'},
  {id:'tutor',icon:'chat',color:'#0EA5B7',title:'Tutor',desc:'Un profe que se sabe tu temario.',
-  items:[['Banco de preguntas','Al subir tu temario, Mnema prepara en segundo plano un banco de hasta **500 preguntas distintas por tema**, de todos los tipos y dificultades. Los tests salen de ahí al momento y siempre te pone primero las que aún no has visto. En Tests ves cuántas hay listas.'],['Explícame','Te explica lo que no entiendes, con ejemplos y comparaciones.'],['Pregúntame','Es él quien te hace preguntas para que razones tú, sin darte la respuesta.'],['Qué entra','Elige todo el temario, un bloque, un tema o varios.']]},
+  items:[['Banco de preguntas','Al subir tu temario, Mnema prepara en segundo plano un banco de hasta **150 preguntas distintas por tema**, de todos los tipos y dificultades. Los tests salen de ahí al momento y siempre te pone primero las que aún no has visto. En Tests ves cuántas hay listas.'],['Explícame','Te explica lo que no entiendes, con ejemplos y comparaciones.'],['Pregúntame','Es él quien te hace preguntas para que razones tú, sin darte la respuesta.'],['Qué entra','Elige todo el temario, un bloque, un tema o varios.']]},
  {id:'progreso',icon:'chart',color:'#8B5CF6',title:'Progreso',desc:'Sabe en qué punto estás.',
   items:[['Dominio por tema','Combina tus tarjetas (50 %), tus aciertos en tests (40 %) y si has leído el resumen (10 %).'],['Constancia','Un calendario con los días que has estudiado.'],['Para subir nota','Mnema te señala tu tema más flojo para que lo refuerces.']]},
  {id:'idiomas',feat:'idiomas',icon:'globe',color:'#0EA5B7',title:'Idiomas',desc:'Prepara Cambridge (inglés) y DELF/DALF (francés).',
