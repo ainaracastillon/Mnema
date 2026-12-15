@@ -179,39 +179,42 @@ app.post('/api/login', async (req, res) => {
   if (u.suspended_at) return res.status(403).json({ error: 'Tu cuenta está suspendida.' + (u.suspend_reason ? ' Motivo: ' + u.suspend_reason : '') + ' Si crees que es un error, escribe a la administración.' });
   forget(u.id); setSession(res, u); res.json(publicUser(u));
 });
-app.post('/api/logout', (req, res) => { setSession(res, null); setAccts(res, null); res.json({ ok: true }); });
+app.post('/api/logout', (req, res) => { setSession(res, null); res.json({ ok: true }); });
 
 /* ---------- varias cuentas (solo superadministración): añadir cuentas y cambiar sin cerrar sesión ---------- */
 const ACCTS = 'mnema_a';
 /* enlace de cuenta: no depende de la contraseña ni de la versión de sesión, así no se pierde al cambiarla */
-function makeLink(uid) { const v = 'L' + uid + '.' + (Date.now() + 1000 * 60 * 60 * 24 * 365); return v + '.' + sign('acct:' + v); }
+function makeLink(uid) { const v = 'L' + uid + '.' + '0'; return v + '.' + sign('acct:' + v); }
 function readLink(t) {
   const parts = String(t || '').split('.'); if (parts.length !== 3 || parts[0][0] !== 'L') return null;
   const v = parts[0] + '.' + parts[1]; const good = sign('acct:' + v);
   if (parts[2].length !== good.length || !crypto.timingSafeEqual(Buffer.from(parts[2]), Buffer.from(good))) return null;
-  if (Number(parts[1]) < Date.now()) return null; return parts[0].slice(1);
+  return parts[0].slice(1);
 }
 function setAccts(res, toks) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
   const v = toks && toks.length ? encodeURIComponent(toks.join('~')) : '';
-  res.append('Set-Cookie', `${ACCTS}=${v}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${v ? 60 * 60 * 24 * 365 : 0}${secure}`);
+  res.append('Set-Cookie', `${ACCTS}=${v}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${v ? 60 * 60 * 24 * 400 : 0}${secure}`);
 }
 async function acctState(req) {
   const cur = await sessionUser(req); if (!cur) return null;
   const raw = (cookies(req)[ACCTS] || '').split('~').filter(Boolean).slice(0, 12);
   const list = []; const seen = new Set([cur.id]);
   list.push({ u: cur, tok: makeLink(cur.id) });
+  const linked = new Set();
   for (const t of raw) {
-    const uid = readLink(t); if (!uid || seen.has(uid)) continue;
+    const uid = readLink(t); if (uid) linked.add(uid); if (!uid || seen.has(uid)) continue;
     const u = await loadUser(uid); if (!u) continue;
     seen.add(u.id); list.push({ u, tok: t });
   }
-  return { cur, list, allowed: list.some(x => isSuper(x.u)) };
+  /* solo vale si la cuenta actual es la superadministradora o una de las que ella añadió */
+  return { cur, list, allowed: isSuper(cur) || (linked.has(cur.id) && list.some(x => isSuper(x.u))) };
 }
 const acctPublic = (u) => ({ id: u.id, username: u.username, displayName: u.display_name || '', avatarUrl: u.avatar || '', isSuperadmin: isSuper(u) });
 app.get('/api/accounts', async (req, res) => {
   const st = await acctState(req); if (!st) return res.status(401).json({ error: 'not_signed_in' });
   if (!st.allowed) return res.json({ allowed: false, accounts: [] });
+  setAccts(res, st.list.map(a => a.tok)); /* renueva la cookie: la lista dura mientras no la quites tú */
   res.json({ allowed: true, current: st.cur.id, accounts: st.list.map(x => acctPublic(x.u)) });
 });
 app.post('/api/accounts/add', async (req, res) => {
