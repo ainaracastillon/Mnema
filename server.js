@@ -183,19 +183,27 @@ app.post('/api/logout', (req, res) => { setSession(res, null); setAccts(res, nul
 
 /* ---------- varias cuentas (solo superadministración): añadir cuentas y cambiar sin cerrar sesión ---------- */
 const ACCTS = 'mnema_a';
+/* enlace de cuenta: no depende de la contraseña ni de la versión de sesión, así no se pierde al cambiarla */
+function makeLink(uid) { const v = 'L' + uid + '.' + (Date.now() + 1000 * 60 * 60 * 24 * 365); return v + '.' + sign('acct:' + v); }
+function readLink(t) {
+  const parts = String(t || '').split('.'); if (parts.length !== 3 || parts[0][0] !== 'L') return null;
+  const v = parts[0] + '.' + parts[1]; const good = sign('acct:' + v);
+  if (parts[2].length !== good.length || !crypto.timingSafeEqual(Buffer.from(parts[2]), Buffer.from(good))) return null;
+  if (Number(parts[1]) < Date.now()) return null; return parts[0].slice(1);
+}
 function setAccts(res, toks) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
   const v = toks && toks.length ? encodeURIComponent(toks.join('~')) : '';
-  res.append('Set-Cookie', `${ACCTS}=${v}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${v ? 60 * 60 * 24 * 60 : 0}${secure}`);
+  res.append('Set-Cookie', `${ACCTS}=${v}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${v ? 60 * 60 * 24 * 365 : 0}${secure}`);
 }
 async function acctState(req) {
   const cur = await sessionUser(req); if (!cur) return null;
   const raw = (cookies(req)[ACCTS] || '').split('~').filter(Boolean).slice(0, 12);
   const list = []; const seen = new Set([cur.id]);
-  list.push({ u: cur, tok: cookies(req)[COOKIE] });
+  list.push({ u: cur, tok: makeLink(cur.id) });
   for (const t of raw) {
-    const tk = readToken(t); if (!tk || seen.has(tk.uid)) continue;
-    const u = await loadUser(tk.uid); if (!u || (u.session_ver || 0) !== tk.ver || u.suspended_at) continue;
+    const uid = readLink(t); if (!uid || seen.has(uid)) continue;
+    const u = await loadUser(uid); if (!u) continue;
     seen.add(u.id); list.push({ u, tok: t });
   }
   return { cur, list, allowed: list.some(x => isSuper(x.u)) };
@@ -216,7 +224,7 @@ app.post('/api/accounts/add', async (req, res) => {
   const u = await loadUser(r.rows[0].id);
   if (u.suspended_at) return res.status(403).json({ error: 'Esa cuenta está suspendida.' });
   const toks = st.list.filter(x => x.u.id !== u.id).map(x => x.tok);
-  forget(u.id); setSession(res, u); setAccts(res, toks.concat(makeToken(u.id, u.session_ver)).slice(-12));
+  forget(u.id); setSession(res, u); setAccts(res, toks.concat(makeLink(u.id)).slice(-12));
   res.json(acctPublic(u));
 });
 app.post('/api/accounts/switch', async (req, res) => {
@@ -224,6 +232,7 @@ app.post('/api/accounts/switch', async (req, res) => {
   if (!st.allowed) return res.status(403).json({ error: 'No tienes permiso para cambiar de cuenta.' });
   const x = st.list.find(a => a.u.id === String(req.body.id || ''));
   if (!x) return res.status(404).json({ error: 'Esa cuenta ya no está añadida. Vuelve a añadirla.' });
+  if (x.u.suspended_at) return res.status(403).json({ error: 'Esa cuenta está suspendida.' });
   forget(x.u.id); setSession(res, x.u); setAccts(res, st.list.map(a => a.tok));
   res.json(acctPublic(x.u));
 });
