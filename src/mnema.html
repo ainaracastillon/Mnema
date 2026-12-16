@@ -689,7 +689,7 @@ body.docopen{overflow:hidden}
 .exsec{border-left:4px solid var(--c)}
 .exrow{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .exbody{flex:1;min-width:200px;display:flex;flex-direction:column;gap:4px}
-@media (max-width:640px){.subnav[aria-label="Secciones de la asignatura"]{flex-wrap:wrap;overflow:visible;margin-inline:0;padding:0}}
+
 .exdoctxt{margin-top:8px;padding:12px;border-radius:12px;background:var(--surface-2);font-size:14px;max-height:320px;overflow:auto;white-space:normal}
 .grwrap>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px}.grwrap>summary::-webkit-details-marker{display:none}.grsum>span:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}.grtit{font-size:16.5px}.grchev{flex:none;color:var(--muted,#667);transition:transform .2s}.grwrap[open] .grchev{transform:rotate(180deg)}.grsum small{font-size:13.5px}
 .qbmine{background:none;border:0;padding:2px 0;font:inherit;font-size:13.5px;color:var(--muted,#667);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.qbmine[aria-pressed=true]{color:#1E7A46}
@@ -810,6 +810,27 @@ body.docopen{overflow:hidden}
 @media (min-width:901px){.sacts{flex-wrap:nowrap;gap:6px;padding:12px}.sacts .btn{white-space:nowrap;padding-inline:11px}.sgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}}
 .laud{display:flex;flex-direction:column;gap:6px}
 .laud audio{width:100%;height:44px}
+/* móvil: cabecera de asignatura compacta y ordenada */
+@media (max-width:640px){
+  .navrow{align-items:center;gap:10px;margin-bottom:-4px}
+  .navrow .crumb2{flex-wrap:nowrap;white-space:nowrap;overflow:hidden;font-size:13px;gap:5px}
+  .navrow .crumb2>*{flex:none}
+  .navrow .crumb2>button:not([data-act="backToList"]),.navrow .crumb2>span:not([aria-hidden]){flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .navrow .closebtn{max-width:none;width:38px;height:38px;min-height:38px;padding:0;justify-content:center;flex:none}
+  .navrow .closebtn .cl{display:none}
+  .phead{gap:14px}
+  .phead-subj{gap:12px;align-items:flex-start}
+  .phead-subj .sicon.big{width:44px;height:44px;border-radius:13px;font-size:16px;margin-top:2px}
+  .phead-subj h1{font-size:24px;letter-spacing:-.4px;line-height:1.15;overflow-wrap:anywhere}
+  .phead-subj p{font-size:14.5px;margin-top:6px;line-height:1.45}
+  .phead-subj .eyebrow{margin-bottom:4px}
+  .phead>.row{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  .phead>.row .btn:last-child:nth-child(odd){grid-column:1/-1}
+  .phead>.row .btn{font-size:13.5px;min-height:34px;padding:6px 12px}
+  .subnav[aria-label="Secciones de la asignatura"]{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;padding:0;overflow:visible}
+  .subnav[aria-label="Secciones de la asignatura"] button:last-child:nth-child(odd){grid-column:1/-1}
+  .subnav[aria-label="Secciones de la asignatura"] button{font-size:13.5px;padding:8px 10px;min-height:40px;justify-content:center;text-align:center;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
 </style>
 
 <div class="shell">
@@ -2639,7 +2660,7 @@ function renderQuestion(s,T){
   '<div class="row qnav" style="justify-content:space-between">'+(T.i>0&&!prac?'<button class="btn ghost" type="button" data-act="prevQ">Anterior</button>':'<span></span>')+(!prac&&!(a&&(a.given!=null||String(a.text||'').trim()))?'<button class="btn ghost" type="button" data-act="blankQ">Dejar en blanco</button>':'')+
   (last?'<button class="btn" type="button" data-act="finishTest"'+(canNext?'':' disabled')+'>'+(prac?'Ver resultados':'Entregar examen')+'</button>':'<button class="btn" type="button" data-act="nextQ"'+(canNext?'':' disabled')+'>Siguiente</button>')+'</div></div>';
 }
-function qFit(){requestAnimationFrame(()=>{const n=document.querySelector('.qcard .qnav');if(!n)return;const r=n.getBoundingClientRect(),lim=window.innerHeight-24;if(r.bottom>lim)window.scrollBy({top:r.bottom-lim,behavior:'smooth'})})}
+function qFit(){requestAnimationFrame(()=>{const n=document.querySelector('.qcard .qnav');if(!n)return;const r=n.getBoundingClientRect(),vh=(window.visualViewport&&window.visualViewport.height)||window.innerHeight,bn=document.querySelector('.bnav'),bt=bn&&getComputedStyle(bn).display!=='none'?bn.getBoundingClientRect().top:vh,lim=Math.min(vh,bt)-16;if(r.bottom>lim)window.scrollBy({top:r.bottom-lim,behavior:'smooth'})})}
 function checkClosed(q,given){
   const correct=q.tipo==='vf'?(q.correcta===true||q.correcta==='true'?0:1):Number(q.correcta);
   return given===correct;
