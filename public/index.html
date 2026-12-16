@@ -2409,6 +2409,8 @@ function saveDraft(){
   const T=V.test;const s=cur();if(!T||T.done||!s||T.review)return false;saveOpen();
   s.testDraft={qs:T.qs,ans:T.ans,i:T.i,mode:T.mode,label:T.label,left:T.endsAt?Math.max(0,T.endsAt-Date.now()):null,savedAt:Date.now()};saveSubject(s);return true;
 }
+function autoDraft(ms){clearTimeout(V.adT);V.adT=setTimeout(()=>{try{const T=V.test;if(T&&!T.done&&!T.review&&T.ans.some(a=>a&&(a.given!=null||(a.text||'').trim())))saveDraft()}catch(e){}},ms||700)}
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='openAns'&&V.test&&!V.test.done){saveOpen();autoDraft(2500)}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){const T=V.test;if(T&&!T.done&&!T.review&&T.ans.some(a=>a&&(a.given!=null||(a.text||'').trim())))try{saveDraft();Store.flush&&Store.flush()}catch(e){}}});
 function missedConcepts(s){
   const by={};(s.answers||[]).forEach(a=>{const k=norm(a.concept||'');if(!k)return;by[k]={concept:a.concept,topicId:a.topicId,ok:a.ok}});
@@ -2679,7 +2681,7 @@ function renderQuestion(s,T){
   '<div class="row qnav" style="justify-content:space-between">'+(T.i>0&&!prac?'<button class="btn ghost" type="button" data-act="prevQ">Anterior</button>':'<span></span>')+(!prac&&!(a&&(a.given!=null||String(a.text||'').trim()))?'<button class="btn ghost" type="button" data-act="blankQ">Dejar en blanco</button>':'')+
   (last?'<button class="btn" type="button" data-act="finishTest"'+(canNext?'':' disabled')+'>'+(prac?'Ver resultados':'Entregar examen')+'</button>':'<button class="btn" type="button" data-act="nextQ"'+(canNext?'':' disabled')+'>Siguiente</button>')+'</div></div>';
 }
-function qFit(){requestAnimationFrame(()=>{const n=document.querySelector('.qcard .qnav');if(!n)return;const r=n.getBoundingClientRect(),vh=(window.visualViewport&&window.visualViewport.height)||window.innerHeight,bn=document.querySelector('.bnav'),bt=bn&&getComputedStyle(bn).display!=='none'?bn.getBoundingClientRect().top:vh,lim=Math.min(vh,bt)-16;if(r.bottom>lim)window.scrollBy({top:r.bottom-lim,behavior:'smooth'})})}
+function qFit(){autoDraft();requestAnimationFrame(()=>{const n=document.querySelector('.qcard .qnav');if(!n)return;const r=n.getBoundingClientRect(),vh=(window.visualViewport&&window.visualViewport.height)||window.innerHeight,bn=document.querySelector('.bnav'),bt=bn&&getComputedStyle(bn).display!=='none'?bn.getBoundingClientRect().top:vh,lim=Math.min(vh,bt)-16;if(r.bottom>lim)window.scrollBy({top:r.bottom-lim,behavior:'smooth'})})}
 function checkClosed(q,given){
   const correct=q.tipo==='vf'?(q.correcta===true||q.correcta==='true'?0:1):Number(q.correcta);
   return given===correct;
@@ -2977,8 +2979,8 @@ const ACT={
     if(!sm){T.ans[T.i]={text,checked:true,score:0,selfCheck:true,verdict:'Compara con la respuesta modelo'};render();qFit();return}
     await withBusy('grade',async()=>{try{const res=await gradeOpenAnswers([{q,text}]);const g=res&&res[0];T.ans[T.i]={text,checked:true,score:g?clamp(Number(g.nota)/10,0,1):0,verdict:g&&g.veredicto,feedback:g&&g.comentario}}catch(e){T.ans[T.i]={text,checked:true,score:0,selfCheck:true,verdict:'Compara con la respuesta modelo'};throw e}});qFit()},
   self:b=>{const T=V.test;const a=T.ans[T.i];a.score=+b.dataset.v;a.selfCheck=false;a.verdict=a.score>=0.75?'Te la sabías':a.score>=0.4?'A medias':'Para repasar';render();qFit()},
-  nextQ:()=>{const T=V.test;saveOpen();T.i=Math.min(T.qs.length-1,T.i+1);render();window.scrollTo(0,0)},
-  prevQ:()=>{const T=V.test;saveOpen();T.i=Math.max(0,T.i-1);render()},
+  nextQ:()=>{const T=V.test;saveOpen();T.i=Math.min(T.qs.length-1,T.i+1);autoDraft();render();window.scrollTo(0,0)},
+  prevQ:()=>{const T=V.test;saveOpen();T.i=Math.max(0,T.i-1);autoDraft();render()},
   finishTest:()=>{saveOpen();finishTest()},
   quitTest:()=>{const T=V.test;const answered=T&&!T.done&&T.ans.some(a=>a&&(a.given!=null||(a.text||'').trim()));
     if(!answered){clearInterval(V.testTimer);V.test=null;render();return}
@@ -3827,7 +3829,7 @@ Object.assign(ACT,{
     const rows=(g.rows||[]).filter(r=>r.a!==''&&r.n!==''&&isFinite(+r.a)&&isFinite(+r.n)).map(r=>({a:+r.a,n:Math.min(10,+r.n)})).sort((x,y)=>x.a-y.a);
     if(g.mode==='tabla'&&!rows.length){toast('Añade al menos una fila a la tabla.');return}
     s.grading={mode:g.mode,pass:+g.pass||5,wrong:+g.wrong||0,blank:0,blankAsWrong:!!g.blankAsWrong,wrongF:+g.wrongF||0,wrongB:+g.wrongB||0,qMin:(s.grading&&s.grading.qMin)||0,qMax:(s.grading&&s.grading.qMax)||0,base:+g.base||0,rows,interp:!!g.interp,doc:(s.grading&&s.grading.doc)||null};saveSubject(s);V.grDraft=null;render();V.grOpen=false;render();toast('Criterio guardado. Tus simulacros se corregirán así.')},
-  blankQ:()=>{const T=V.test;if(!T)return;T.ans[T.i]={given:null,text:'',blank:true,checked:true,score:0,verdict:'En blanco'};if(T.i>=T.qs.length-1)finishTest();else{T.i++;render();window.scrollTo(0,0)}},
+  blankQ:()=>{const T=V.test;if(!T)return;T.ans[T.i]={given:null,text:'',blank:true,checked:true,score:0,verdict:'En blanco'};if(T.i>=T.qs.length-1)finishTest();else{T.i++;autoDraft();render();window.scrollTo(0,0)}},
   exCancel:()=>{V.exEdit=null;V.exEditKind=null;render()},
   exDel:b=>{const s=cur();openModal('<h3>¿Quitar esta indicación?</h3><div class="row" style="justify-content:flex-end"><button class="btn ghost" type="button" data-mact="cancel">Cancelar</button><button class="btn danger" type="button" data-mact="ok">Quitar</button></div>',bx=>{bx.onclick=e=>{const a=e.target.closest('[data-mact]');if(!a)return;closeModal();if(a.dataset.mact==='ok'){s.examNotes=examNotesOf(s).filter(n=>n.id!==b.dataset.id);saveSubject(s);render();toast('Indicación quitada.')}}})},
   libUpload:()=>{const s=cur();if(s&&!s.example)libUploadModal(s)},
