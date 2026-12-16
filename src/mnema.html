@@ -2560,7 +2560,9 @@ async function qbPick(s,ts,types,c,N,opts){
   const d=c.dif||'media';const rk=x=>(x.q.u||0)*10+(d!=='mixta'&&x.q.dif!==d?5:0)+Math.random();
   const byT=new Map();cands.forEach(x=>{const k=x.t.id;if(!byT.has(k))byT.set(k,[]);byT.get(k).push(x)});byT.forEach(a=>a.sort((p,q)=>rk(p)-rk(q)));
   const out=[],usedC=new Set(),lists=shuffle([...byT.values()]);
-  for(const strict of [true,false]){let moved=true;while(out.length<N&&moved){moved=false;for(const l of lists){if(out.length>=N)break;const j=l.findIndex(x=>!out.includes(x)&&(!strict||!usedC.has(norm(x.q.concepto))));if(j<0)continue;const x=l[j];if(strict&&x.q.u>Math.min(...l.filter(y=>!out.includes(y)).map(y=>y.q.u||0)))continue;out.push(x);usedC.add(norm(x.q.concepto));moved=true}}}
+  const qa=q=>q.tipo==='test'?String((q.opciones||[])[q.correcta]||''):q.tipo==='corta'?String(q.correcta||''):'';
+  const tooSim=q=>out.some(o=>qbSim(o.q.pregunta,q.pregunta)>=0.4||qbSim(o.q.pregunta+' '+qa(o.q),q.pregunta+' '+qa(q))>=0.4||(qa(q).length>=15&&qbSim(qa(o.q),qa(q))>=0.5));
+  for(const [strict,sim] of [[true,true],[false,true],[false,false]]){let moved=true;while(out.length<N&&moved){moved=false;for(const l of lists){if(out.length>=N)break;const j=l.findIndex(x=>!out.includes(x)&&(!strict||!usedC.has(norm(x.q.concepto)))&&(!sim||!tooSim(x.q)));if(j<0)continue;const x=l[j];if(strict&&x.q.u>Math.min(...l.filter(y=>!out.includes(y)).map(y=>y.q.u||0)))continue;out.push(x);usedC.add(norm(x.q.concepto));moved=true}}}
   if(out.length<N)return null;
   const touched=new Set();out.forEach(x=>{x.q.u=(x.q.u||0)+1;touched.add(x.t)});touched.forEach(t=>qbSave(s,t,QB.cache.get(qbK(s.id,t.id))));
   return out.map(x=>{const q=JSON.parse(JSON.stringify(x.q));delete q.u;delete q.w;return q});
